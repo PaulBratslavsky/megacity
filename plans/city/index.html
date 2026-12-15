@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The new city plan · Megacity</title>
+<meta name="claude:search" content="An animated explainer of a brutalist game city's rendering and interiors plan: four kinds of space in each building (hubs, open sections, real rooms, liminal runs), hubs joined by bridges between towers, a per-building budget, real interiors streamed in storey bands around the player, liminal storey runs that bend space, window-cone culling and GPU-driven drawing. Dark concrete diagrams with play, pause and toggle controls, like an interactive engineering design doc.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#161715;--bg2:#1e1f1c;--ink:#ecebe6;--mute:#a9a79e;--line:#3a3b37;--acc:#ff5a36;--lim:#6fb6cf;--lamp:#f3e3b5}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+html{scroll-padding-top:72px}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;font-weight:800;line-height:1.05;margin:0 0 .45em}
+h1{font-size:clamp(32px,4.6vw,52px);max-width:20ch}
+h2{font-size:clamp(26px,3.2vw,38px);max-width:26ch}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.alt{background:var(--bg2)}
+nav.scroll{display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+nav a{flex:none;color:var(--mute);text-decoration:none;padding:12px 12px;border-radius:6px;font-size:15px}
+nav a:hover{color:var(--ink);background:var(--bg2)}
+p{max-width:68ch;margin:0 0 .8em}
+.lead{color:var(--mute);font-size:17px}
+.fig{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:clamp(16px,2.5vw,32px);align-items:start;margin-top:18px}
+@media(max-width:820px){.fig{grid-template-columns:minmax(0,1fr)}}
+canvas{display:block;width:100%;background:#121311;border-radius:10px}
+.tall{height:clamp(460px,66vh,680px)}
+.mid{height:clamp(360px,52vh,520px)}
+.low{height:clamp(270px,36vh,340px)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+button{font:600 15px/1 "IBM Plex Sans",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer}
+.alt button{background:var(--bg2)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.alt button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px;margin:0}
+.now{border-left:3px solid var(--acc);padding:4px 0 4px 14px;min-height:8.5em;margin-top:8px}
+.now b{display:block;font-size:18px;margin-bottom:4px}
+.stat{display:flex;flex-wrap:wrap;gap:16px 32px;margin:16px 0}
+.stat div{font-size:14px;color:var(--mute)}
+.stat strong{display:block;font:800 clamp(28px,3.4vw,40px)/1.05 Archivo,sans-serif;color:var(--ink)}
+.stat .a strong{color:var(--acc)}
+.small{font-size:14px;color:var(--mute)}
+.steps{margin-top:18px}
+.step{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr) minmax(0,1.2fr);gap:6px 20px;padding:16px 0;border-top:1px solid var(--line)}
+.step:last-child{border-bottom:1px solid var(--line)}
+@media(max-width:720px){.step{grid-template-columns:minmax(0,1fr)}}
+.step h3{margin:0;font-size:19px;line-height:1.2}
+.step p{margin:0}
+.st{font-size:15px;color:var(--mute)}
+.st.on{color:var(--acc);font-weight:600}
+.krow{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,1.5fr);gap:6px 20px;padding:16px 0 16px 12px;border-top:1px solid var(--line);border-left:3px solid transparent;cursor:pointer}
+.krow:last-child{border-bottom:1px solid var(--line)}
+.krow.sel{border-left-color:var(--acc)}
+.krow h3{margin:0;font-size:19px;line-height:1.2}
+.krow p{margin:0}
+.krow i{display:block;font-style:normal;font-size:13px;color:var(--mute)}
+@media(max-width:720px){.krow{grid-template-columns:minmax(0,1fr)}}
+.two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:start;margin-top:18px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+img{max-width:100%;height:auto;display:block;border-radius:10px}
+.gal{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:12px}
+.gal figure{margin:0}.gal .wide{grid-column:1/-1}.gal svg{display:block;width:100%;height:auto;border-radius:10px}
+.gal figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+h4{font:800 15px/1.2 Archivo,sans-serif;color:var(--mute);margin:26px 0 4px}
+footer{color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+<p class="small"><a href="../../devlog/the-new-city-plan" style="color:var(--mute)">&larr; Megacity dev log</a></p>
+<h1>Every building is real inside, built around you as you move</h1>
+<p class="lead">The new plan for Megacity: walk off a walkway into a hub and up through a tower with no load and no portal jump. Only rare liminal runs bend space, and you can't feel their doors. The diagrams below are illustrations of the plan, not measurements.</p>
+<div class="fig">
+<canvas id="cvHero" class="tall" role="img" aria-label="Cross-section of a tower. The player walks a walkway into an 8-storey real hub, climbs through storeys built as real floors around them, passes through a liminal run and comes out higher up."></canvas>
+<div>
+<div class="ctl" role="group" aria-label="Which version">
+<button id="hNew" aria-pressed="true">New plan</button><button id="hOld" aria-pressed="false">Today</button><button id="hPlay">Pause</button>
+</div>
+<label class="small" for="hT">Scrub the walk</label>
+<input id="hT" type="range" min="0" max="1000" value="0">
+<div class="now" aria-live="polite"><b id="hStage">On a walkway</b><span id="hText"></span></div>
+<div class="stat"><div class="a"><strong id="hHops">0</strong><span id="hHopNote">portal crossings so far</span></div></div>
+</div>
+</div>
+</div></header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#kinds">Four kinds of space</a><a href="#connect">Hubs join towers</a><a href="#balance">Balance</a><a href="#streaming">Streaming</a><a href="#liminal">Liminal runs</a><a href="#culling">Window culling</a><a href="#drawing">Draw calls</a><a href="#landmarks">Landmarks</a><a href="#plan">What's next</a>
+</nav>
+
+<section class="band" id="kinds"><div class="in">
+<h2>Four kinds of space in every building</h2>
+<p>One tower cut open. Hubs are where you arrive, open sections are the big full-width spaces, real rooms fill the rest around you, and a few liminal runs bend space. The tour steps through them; pick one to stop on it.</p>
+<div class="fig">
+<canvas id="cvKinds" class="tall" role="img" aria-label="One tower cut open: an 8-storey hub at walkway level, three open sections with walkway landings, real rooms built round the player and joined by real stairs, and a sealed liminal run."></canvas>
+<div>
+<div class="ctl" role="group" aria-label="Kind of space">
+<button id="k0" aria-pressed="true">Hub</button><button id="k1" aria-pressed="false">Open space</button><button id="k2" aria-pressed="false">Real rooms</button><button id="k3" aria-pressed="false">Liminal</button><button id="kTour">Pause tour</button>
+</div>
+<div class="now" aria-live="polite"><b id="kName">Hub</b><span id="kWhere"></span></div>
+</div>
+</div>
+<div class="steps" id="krows"></div>
+<h4>What they could look like</h4>
+<p class="small">Early AI concept images, not screenshots from the game. One tile is a drawn diagram, because no concept image yet shows an open band you can see right through.</p>
+<div class="gal">
+<figure class="wide"><img src="cutaway-11.jpg" width="1240" height="709" alt="Concept: two concrete towers in section with stacked rooms and figures, a bridge between them and a dark shaft in the second tower." loading="lazy"><figcaption>Cutaway: stacked rooms, a bridge between towers and a dark shaft.</figcaption></figure>
+<figure><img src="hub-outside-11.jpg" width="960" height="549" alt="Concept: a concrete tower in fog with a railed bridge to its neighbour and warm-lit doorways at walkway level." loading="lazy"><figcaption>Hub from outside: a bridge lands at a lit doorway.</figcaption></figure>
+<figure><img src="hub-inside-11.jpg" width="960" height="549" alt="Concept: inside a tall concrete hub, stacked landings with doors, stairs and bridges crossing a foggy void." loading="lazy"><figcaption>Hub inside: stacked landings, stairs and bridges.</figcaption></figure>
+<figure><img src="open-inside-11.jpg" width="960" height="549" alt="Concept: a long open column hall with a lone figure, open to fog at the far end." loading="lazy"><figcaption>Open space inside: columns and slabs, fog at the far end.</figcaption></figure>
+<figure><img src="open-outside2-29.jpg" width="960" height="549" alt="Concept: a concrete tower in fog with a tall open slot cut into it and a bridge leaving its side." loading="lazy"><figcaption>Open space outside: an open slot. In game it goes right through.</figcaption></figure>
+<figure><svg viewBox="0 0 960 549" role="img" aria-label="Diagram: a tower with a band of storeys whose facade is gone, so the city shows through it, with a walkway landing on its edge.">
+<rect width="960" height="549" fill="#1d1e1b"/>
+<g fill="#262723"><rect x="40" y="150" width="90" height="399"/><rect x="160" y="210" width="70" height="339"/><rect x="760" y="120" width="110" height="429"/><rect x="890" y="230" width="60" height="319"/></g>
+<rect x="330" y="40" width="300" height="509" fill="#2f302c"/>
+<g fill="#3a3b36"><rect x="345" y="60" width="270" height="8"/><rect x="345" y="90" width="270" height="8"/><rect x="345" y="120" width="270" height="8"/><rect x="345" y="150" width="270" height="8"/><rect x="345" y="180" width="270" height="8"/><rect x="345" y="370" width="270" height="8"/><rect x="345" y="400" width="270" height="8"/><rect x="345" y="430" width="270" height="8"/><rect x="345" y="460" width="270" height="8"/><rect x="345" y="490" width="270" height="8"/><rect x="345" y="520" width="270" height="8"/></g>
+<rect x="330" y="215" width="300" height="130" fill="#3b3d39"/>
+<g fill="#4a4c45"><rect x="300" y="250" width="40" height="95"/><rect x="470" y="235" width="30" height="110"/><rect x="560" y="270" width="45" height="75"/><rect x="640" y="245" width="35" height="100"/></g>
+<g fill="#8c897f"><rect x="330" y="211" width="300" height="5"/><rect x="330" y="278" width="300" height="4"/><rect x="330" y="343" width="300" height="5"/><rect x="250" y="343" width="80" height="5"/></g>
+<g fill="#5d5a52"><rect x="336" y="216" width="7" height="127"/><rect x="408" y="216" width="7" height="127"/><rect x="480" y="216" width="7" height="127"/><rect x="552" y="216" width="7" height="127"/><rect x="617" y="216" width="7" height="127"/></g>
+<path d="M330 216h16l-9 12-7 6zM630 216h-16l9 12 7 6zM330 343h12l-12-12zM630 343h-12l12-12z" fill="#2f302c"/>
+<g stroke="#ecebe6" stroke-width="3" fill="none"><circle cx="440" cy="314" r="6"/><path d="M440 320v18"/></g>
+<path d="M250 323H710" stroke="#ecebe6" stroke-width="2" stroke-dasharray="4 8"/>
+<g font-family="IBM Plex Sans,sans-serif" font-size="22" fill="#ecebe6"><text x="480" y="200" text-anchor="middle">facade gone at both ends</text><text x="290" y="372" text-anchor="middle" fill="#a9a79e">walkway lands</text><text x="480" y="300" text-anchor="middle" font-size="18">see straight through</text></g>
+</svg><figcaption>Open space from outside, drawn: a band you can see through.</figcaption></figure>
+<figure><img src="real-rooms-11.jpg" width="960" height="549" alt="Concept: an abandoned open concrete floor with rubble, an old sofa and a stair climbing to a gallery." loading="lazy"><figcaption>Real rooms: an abandoned open floor, a stair up to a gallery.</figcaption></figure>
+<figure><img src="liminal-11.jpg" width="960" height="549" alt="Concept: an endless windowless concrete corridor lined with identical doorways." loading="lazy"><figcaption>Liminal: an endless sealed corridor of identical doorways.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band alt" id="connect"><div class="in">
+<h2>Hubs join the buildings, hub to hub</h2>
+<p>Every route between towers runs from one hub to another: catwalks, gantries, walkways, skybridges, megabridges and tubes. Where hubs sit at different heights, stairs, ramps or a fallen slab make up the difference. Rails are waist high with gaps, a rare bridge ends in mid-air, and where nothing else reaches a hub, a stair runs up the outside of the facade.</p>
+<div class="fig">
+<canvas id="cvConn" class="tall" role="img" aria-label="Three towers side by side, their hubs joined by a catwalk and stairs, a megabridge, a skybridge, a gantry and ramp, a tube and a fallen slab, with a broken bridge and an outside stair. A figure walks from the first tower's hub through the second into the third."></canvas>
+<div>
+<div class="ctl"><button id="jPlay">Pause</button></div>
+<div class="now" aria-live="polite"><b id="jStage"></b><span id="jText"></span></div>
+</div>
+</div>
+<div class="gal"><figure class="wide"><img src="cutaway-29.jpg" width="1240" height="709" alt="Concept: a concrete tower with walkways, a ramp and stairs landing on it at different levels from neighbouring piers." loading="lazy"><figcaption>Early AI concept: walkways, a ramp and stairs landing at different levels.</figcaption></figure></div>
+</div></section>
+
+<section class="band" id="balance"><div class="in">
+<h2>Each building balances hub, real and liminal space to keep the cost down</h2>
+<p>Your idea: every building gets a seeded split. Some lean real, with more floors to explore; some lean liminal, with more sealed runs that cost almost nothing until you step inside. Near you a live budget decides what gets built, nearest first. Anything past the cap stays painted until you get closer.</p>
+<div class="fig">
+<canvas id="cvBal" class="mid" role="img" aria-label="A row of towers, each striped by its seeded mix of hub, open space, real rooms and liminal space. As the player walks along, the nearest towers are built until a budget cap is reached and farther ones wait."></canvas>
+<div>
+<div class="ctl"><button id="bPlay">Pause</button></div>
+<div class="stat"><div class="a"><strong id="bUsed">0</strong>budget points used near you</div><div><strong id="bBuilt">0</strong>towers built</div><div><strong id="bWait">0</strong>waiting for budget</div></div>
+<p class="small">The bar under each tower is its split: hub, open space, real rooms, liminal. Bright towers are built; the orange storeys are the real rooms streamed round you. Points are illustrative, not measured. The game's caps today are 12 hubs, 32 storey bands and 2 live views.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band alt" id="streaming"><div class="in">
+<h2>The city streams in rings; interiors stream in storey bands</h2>
+<p>The city is cut into 256 m chunks. Close by it is built from detailed pieces, further out from simple boxes fading into the haze, and landmarks show from much further so you can spot one and head for it. Inside, the same idea at a smaller scale: hubs, real storeys and collision each switch on within their own radius. Building ahead along your direction keeps jetpack speed from popping.</p>
+<div class="fig">
+<canvas id="cvStream" class="mid" role="img" aria-label="Top-down map of chunks streaming around the moving player in three rings, with landmarks visible far out; a second scale shows hubs, real storeys and collision rings inside buildings."></canvas>
+<div>
+<div class="ctl" role="group" aria-label="Scale">
+<button id="sCity" aria-pressed="true">City scale</button><button id="sBld" aria-pressed="false">Building scale</button><button id="sPlay">Pause</button>
+</div>
+<div class="stat" id="sStats"></div>
+<p class="small" id="sNote"></p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="liminal"><div class="in">
+<h2>Liminal runs bend distance, never height</h2>
+<p>A few storeys in some towers are pockets, bigger inside than out. Their doors sit exactly where the real doors are, so crossing is invisible. Floors keep their true height, so anything you see outside is at the right altitude. Most runs are sealed; the rarer windowed ones squeeze their long corridor onto the real facade, so the view slides past slower than you walk.</p>
+<div class="fig">
+<canvas id="cvLim" class="mid" role="img" aria-label="A 40 metre floor plate above a 200 metre corridor. Lines map the corridor's windows onto the plate's one facade, so the player's mapped view moves a fifth as fast as they walk."></canvas>
+<div>
+<div class="ctl" role="group" aria-label="Kind of run">
+<button id="lWin" aria-pressed="true">Windowed (rare)</button><button id="lSeal" aria-pressed="false">Sealed (common)</button><button id="lPlay">Pause</button>
+</div>
+<div class="stat"><div><strong id="lWalk">0 m</strong>walked inside</div><div class="a"><strong id="lView">0 m</strong>the view moved</div></div>
+<p class="small" id="lNote"></p>
+</div>
+</div>
+</div></section>
+
+<section class="band alt" id="culling"><div class="in">
+<h2>Views through doors and windows draw only what fits through the opening</h2>
+<p>Today a portal or window view renders the whole screen with the camera's full field of view, and only clips what sits in front of the far door. The change culls to the cone through the opening's four corners, renders only the opening's part of the screen, shares one camera per wall and stops at the fog. It makes today's door portals cheaper too, and doubly so in VR, where every view renders once per eye.</p>
+<div class="fig">
+<canvas id="cvCull" class="mid" role="img" aria-label="Top-down view of a player behind a window in a wall. In the new mode only the buildings inside the narrow cone through the window are drawn; in today's mode everything in the wide view is drawn."></canvas>
+<div>
+<div class="ctl" role="group" aria-label="Culling">
+<button id="kCone" aria-pressed="true">Window cone</button><button id="kFull" aria-pressed="false">Today</button><button id="kPlay">Pause</button>
+</div>
+<div class="stat"><div><strong id="kDrawn">0</strong>buildings drawn</div><div class="a"><strong id="kPix">0%</strong>of the screen rendered</div></div>
+<p class="small">A toy scene: the counts come from this drawing, not from the game.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="drawing"><div class="in">
+<h2>In the headset the processor, not the graphics card, is the limit</h2>
+<div class="stat"><div class="a"><strong>68 fps</strong>in the headset, target 90</div><div><strong>2,200</strong>draw calls a frame</div><div><strong>13%</strong>graphics card busy</div></div>
+<p class="small">Measured in the VR headset on 15 December 2026.</p>
+<div class="fig">
+<canvas id="cvDraw" class="low" role="img" aria-label="Two lanes. Today the processor sends a stream of small draw calls to the graphics card. With the GPU Resident Drawer it sends a few batches and the graphics card culls hidden sections itself."></canvas>
+<div>
+<p>Unity 6's GPU Resident Drawer keeps the city on the graphics card and lets it cull sections hidden behind nearer towers. The building shader needs a DOTS instancing variant first; facade-hubs is editing that shader right now, so the change goes on top of their branch.</p>
+<p>Occlusion also hides the city behind walls when you're indoors, so a separate "inside, hide the city" rule becomes a cheap extra rather than the fix. Before and after numbers come from a PerfBot run.</p>
+<button id="gPlay">Pause</button>
+</div>
+</div>
+</div></section>
+
+<section class="band alt" id="landmarks"><div class="in">
+<h2>Landmarks you can see from far off and head for</h2>
+<div class="two">
+<img src="hollow.jpg" width="1200" height="573" alt="The Hollow seen across the city in fog: a vessel on a cage of columns rising above the towers.">
+<div>
+<p>The Hollow is the first: a brutalist pack building cut into modular stacks in Blender and rebuilt at 190 m across, with eight pylons on a 90 m ring and the core at four times scale.</p>
+<p>Sites are seeded at least 8 chunks from the start and drawn out to 22 chunks, about 5.6 km. Walkways run from the nearest towers east and west onto its plaza. These are the places for special levels.</p>
+<p class="small">In game from the test bot's latest run. On main; its collision and rails are waiting on a test batch.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="plan"><div class="in">
+<h2>What happens next, in order</h2>
+<p>Each step waits for your OK on the one before. The side tracks can land any time.</p>
+<div class="steps" id="steps"></div>
+<h4>Side tracks</h4>
+<div class="steps" id="side"></div>
+</div></section>
+
+<footer class="band alt"><div class="in">Made from the design notes and code of 15 December 2026. Radii and counts are from the game's settings; the diagrams are illustrations.</div></footer>
+
+<script>
+{
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const C={bg:'#121311',sky1:'#1d1e1b',sky2:'#0e0f0d',bld:'#262723',win:'#34352f',winL:'#4d4a40',slab:'#8c897f',room:'#3a3833',wall:'#7a776d',ink:'#ecebe6',mute:'#a9a79e',acc:'#ff5a36',lim:'#6fb6cf',limF:'rgba(111,182,207,.17)',lamp:'#f3e3b5',line:'#3a3b37',near:'#8c897f',far:'#45443f'};
+const $=s=>document.querySelector(s);
+const setT=(el,v)=>{if(el.textContent!==v)el.textContent=v};
+function rnd(seed){let s=(seed>>>0)||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296}}
+function fit(cv){const r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);const W=Math.max(1,Math.round(r.width*d)),Hh=Math.max(1,Math.round(r.height*d));if(cv.width!==W||cv.height!==Hh){cv.width=W;cv.height=Hh}const x=cv.getContext('2d');x.setTransform(d,0,0,d,0,0);return{x,w:r.width,h:r.height}}
+function txt(x,t,px,py,o){o=o||{};x.font=(o.b?'600 ':'400 ')+(o.s||13)+'px "IBM Plex Sans",sans-serif';x.textAlign=o.a||'left';x.textBaseline='middle';x.lineJoin='round';x.lineWidth=4;x.strokeStyle='rgba(18,19,17,.85)';x.strokeText(t,px,py);x.fillStyle=o.c||C.ink;x.fillText(t,px,py)}
+function lineC(x,a,b,c,d,col,dash){x.strokeStyle=col||C.mute;x.lineWidth=1;x.setLineDash(dash||[]);x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.stroke();x.setLineDash([])}
+function lamp(x,px,py,r){const g=x.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,'rgba(243,227,181,.5)');g.addColorStop(1,'rgba(243,227,181,0)');x.fillStyle=g;x.beginPath();x.arc(px,py,r,0,7);x.fill();x.fillStyle=C.lamp;x.beginPath();x.arc(px,py,2.2,0,7);x.fill()}
+function dot(x,px,py,r,c){x.fillStyle=c;x.beginPath();x.arc(px,py,r,0,7);x.fill()}
+
+/* ---------- hero: tower cross-section ---------- */
+const H={cv:$('#cvHero'),t:0,play:!reduce,mode:'new'};
+const P=[[.13,6],[.31,6],[.44,6],[.60,9],[.44,12],[.60,15],[.46,18],[.62,18],[.50,21],[.60,24],[.67,24]];
+const D=[4,2,3,3,3,3,7,3,3,2];
+const TOT=D.reduce((a,b)=>a+b,0),CYC=TOT+2;
+function at(t){let a=0;for(let i=0;i<D.length;i++){if(t<=a+D[i]){const f=(t-a)/D[i];return{seg:i,f,x:P[i][0]+(P[i+1][0]-P[i][0])*f,s:P[i][1]+(P[i+1][1]-P[i][1])*f}}a+=D[i]}const n=P.length-1;return{seg:D.length-1,f:1,x:P[n][0],s:P[n][1]}}
+const ST=[
+{t:'On a walkway',n:'Outside, between towers. The tower ahead already has its hub built for real, because hubs stream in within 120 m. The rest of it is painted facade for now.',o:'Same as the new plan: the hub is real and the rest of the tower is painted facade.'},
+{t:'Into the hub',n:'No door and no load: the walkway lands in an 8-storey real atrium inside the tower, lit only by its own lamps.',o:'Hubs are already real today, so this step is seamless now too.'},
+{t:'Climbing the tower',n:'The storeys within two of you are built as real open floors at their true place in the city. Above and below stay painted until you get near.',o:'Today each cell door is a portal into a pocket in another scene 12 km away, with a median 2.3 m sideways jump as you cross. Only a thin ring of window rooms is real.'},
+{t:'Through a liminal run',n:'An anchored door you can’t feel leads into a few storeys that are bigger inside. Their windows map onto the real facade, squeezed: you walk 200 m and the view moves 40 m.',o:'Today every room works like a pocket, so nothing feels special and every door is a seam.'},
+{t:'Back in real space',n:'Out at the run’s real top storey. Height never lies, so the city outside is exactly where it should be.',o:'Another portal hop back out of the pockets scene and into the city.'}];
+const stageOf=s=>s===0?0:s===1?1:s<=5?2:s<=7?3:4;
+let lastStage=-1,lastMode='';
+function paint(x,x0,x1,yt,yb,seed){const r=rnd(seed);const cw=13,ww=6,hh=(yb-yt)*.42;for(let px=x0+5;px+ww<x1-3;px+=cw){x.fillStyle=r()<.07?C.winL:C.win;x.fillRect(px,yt+(yb-yt)*.28,ww,hh)}}
+function tower(x,x0,x1,Y,top,seed,h){x.fillStyle=C.bld;x.fillRect(x0,Y(top),x1-x0,h-Y(top));for(let s=0;s<top;s++)paint(x,x0,x1,Y(s+1),Y(s),seed*100+s)}
+function room(x,a,b,yt,yb,r,lamps,ring){x.fillStyle=C.room;x.fillRect(a,yt,b-a,yb-yt);x.fillStyle=C.slab;x.fillRect(a,yb-2,b-a,2);if(ring)return;x.strokeStyle=C.wall;x.lineWidth=2;const n=2+Math.floor(r()*2);for(let i=0;i<n;i++){const wx=a+(b-a)*(.12+r()*.76),door=r()<.75;x.beginPath();x.moveTo(wx,yt);x.lineTo(wx,door?yt+(yb-yt)*.38:yb-2);x.stroke()}if(r()<.8)lamps.push([a+(b-a)*(.2+r()*.6),yt+5,26])}
+function who(x,px,py,c,sh,ghost){x.lineWidth=2;x.strokeStyle=c;x.beginPath();x.moveTo(px,py+3);x.lineTo(px,py+sh*.38);x.stroke();x.beginPath();x.arc(px,py-2,4.6,0,7);if(ghost){x.stroke()}else{x.fillStyle=c;x.fill()}}
+function drawHero(){
+const {x,w,h}=fit(H.cv),now=at(H.t%CYC),isNew=H.mode==='new';
+const m=22,N=30,sh=(h-m*1.6)/N,Y=s=>h-m-s*sh,X=f=>f*w;
+const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,C.sky1);g.addColorStop(1,C.sky2);x.fillStyle=g;x.fillRect(0,0,w,h);
+const r0=rnd(7);for(let i=0;i<28;i++){const bx=r0()*w,bw=18+r0()*46,bt=Y(9+r0()*22);x.fillStyle=i%2?'#1f201d':'#23241f';x.fillRect(bx,bt,bw,h-bt)}
+tower(x,0,X(.12),Y,27,3,h);
+tower(x,X(.88),w,Y,22,5,h);
+x.fillStyle=C.slab;x.fillRect(X(.12),Y(6)-1,X(.30)-X(.12),4);lineC(x,X(.12),Y(6)-sh*.5,X(.30),Y(6)-sh*.5,C.wall);
+const x0=X(.30),x1=X(.70),TOP=29,ps=now.s,inLim=now.seg===6||now.seg===7,lamps=[];
+x.fillStyle=C.bld;x.fillRect(x0,Y(TOP),x1-x0,h-Y(TOP));
+for(let s=0;s<TOP;s++){
+const yb=Y(s),yt=Y(s+1),r=rnd(31+s*7),hub=s>=4&&s<=11,lim=s>=18&&s<=21,near=Math.abs(s+.5-ps)<=2.6;
+if(lim&&isNew){if(inLim){x.fillStyle=C.limF;x.fillRect(x0,yt,x1-x0,yb-yt);x.fillStyle=C.lim;x.fillRect(x0,yb-1.5,x1-x0,1.5)}else paint(x,x0,x1,yt,yb,500+s);continue}
+if(hub){x.fillStyle=C.room;x.fillRect(x0,yt,x1-x0,yb-yt);x.fillStyle=C.slab;const gw=(x1-x0)*.26;if(s===4)x.fillRect(x0,yb-2,x1-x0,2);else{x.fillRect(x0,yb-2,gw,2);x.fillRect(x1-gw,yb-2,gw,2)}if(s===7||s===10)lamps.push([(x0+x1)/2+(s===7?-1:1)*(x1-x0)*.13,yt+6,44]);continue}
+if(near&&isNew)room(x,x0,x1,yt,yb,r,lamps);
+else if(near){paint(x,x0,x1,yt,yb,500+s);const rw=(x1-x0)*.09;room(x,x0,x0+rw,yt,yb,r,lamps,true);room(x,x1-rw,x1,yt,yb,r,lamps,true)}
+else paint(x,x0,x1,yt,yb,500+s);
+}
+lamps.forEach(l=>lamp(x,l[0],l[1],l[2]));
+const lx=X(.715);
+lineC(x,x1,Y(8),lx-4,Y(8));txt(x,'Hub · 8 storeys, real',lx,Y(8),{s:12});
+if(isNew){x.setLineDash([6,4]);x.strokeStyle=C.lim;x.lineWidth=1.5;x.strokeRect(x0+1,Y(22),x1-x0-2,Y(18)-Y(22));x.setLineDash([]);lineC(x,x1,Y(20),lx-4,Y(20),C.lim);txt(x,'Liminal run',lx,Y(20),{s:12,c:C.lim})}
+lineC(x,x1,Y(26.5),lx-4,Y(26.5));txt(x,'Painted facade',lx,Y(26.5),{s:12,c:C.mute});
+if(Math.abs(ps-8)>2.6&&!(isNew&&Math.abs(ps-20)<2.6)&&ps>6.5){lineC(x,x1,Y(ps+.5),lx-4,Y(ps+.5),C.acc);txt(x,isNew?'Real storeys round you':'Window rooms only',lx,Y(ps+.5),{s:12,c:C.acc})}
+txt(x,'Walkway',X(.21),Y(6)+13,{s:12,a:'center',c:C.mute});
+const px=X(now.x),py=Y(now.s)-sh*.45;
+const bx0=X(.72),bx1=w-8,by0=8,by1=Math.max(by0+96,Y(23.4));
+if(!isNew){
+const inCell=now.seg>=2&&now.seg<=8;
+x.fillStyle='#1a1b19';x.fillRect(bx0,by0,bx1-bx0,by1-by0);x.strokeStyle=C.mute;x.lineWidth=1;x.setLineDash([4,3]);x.strokeRect(bx0+.5,by0+.5,bx1-bx0-1,by1-by0-1);x.setLineDash([]);
+txt(x,'Pockets scene · 12 km away',bx0+8,by0+14,{s:12,b:1});
+const cy=by1-22;x.fillStyle=C.room;x.fillRect(bx0+8,cy-10,bx1-bx0-16,20);
+if(inCell){const k=(now.seg-2+now.f)/7,qx=bx0+14+(bx1-bx0-28)*k;who(x,qx,cy-6,C.acc,16);who(x,px,py,C.acc,sh,true);lineC(x,px,py,qx,cy-6,C.acc,[4,4]);txt(x,'jump',(px+qx)/2,(py+cy)/2-8,{s:12,c:C.acc,a:'center'})}
+else who(x,px,py,C.acc,sh);
+}else{
+who(x,px,py,inLim?C.lim:C.acc,sh);
+if(inLim){
+const d=now.seg===6?now.f*140:140+now.f*60,L=bx1-bx0-20,ax=bx0+10;
+x.fillStyle='#1a1b19';x.fillRect(bx0,by0,bx1-bx0,by1-by0);x.strokeStyle=C.lim;x.lineWidth=1;x.strokeRect(bx0+.5,by0+.5,bx1-bx0-1,by1-by0-1);
+txt(x,'Inside the run',ax,by0+14,{s:12,b:1,c:C.lim});
+const yA=by0+38,yB=by0+(by1-by0)*.72;
+x.fillStyle=C.limF;x.fillRect(ax,yA-5,L,10);for(let i=0;i<=10;i++){x.fillStyle=C.lim;x.fillRect(ax+L*i/10-1,yA+4,2,3)}
+dot(x,ax+L*d/200,yA,4.5,C.acc);txt(x,'corridor 200 m',ax,yA+16,{s:12,c:C.mute});
+x.fillStyle=C.slab;x.fillRect(ax,yB-2,L/5,4);dot(x,ax+L/5*d/200,yB,4.5,C.lim);txt(x,'facade 40 m',ax+L/5+8,yB,{s:12,c:C.mute});
+lineC(x,ax+L*d/200,yA+5,ax+L/5*d/200,yB-5,C.lim,[3,3]);
+}}
+const sIdx=stageOf(now.seg);
+if(sIdx!==lastStage||H.mode!==lastMode){lastStage=sIdx;lastMode=H.mode;setT($('#hStage'),ST[sIdx].t);setT($('#hText'),isNew?ST[sIdx].n:ST[sIdx].o)}
+const hops=isNew?(now.seg>=6)+(now.seg>=8):(now.seg>=2)+(now.seg>=4)+(now.seg>=6)+(now.seg>=8);
+setT($('#hHops'),String(hops));setT($('#hHopNote'),isNew?'portal crossings, both anchored: no jump':'portal crossings, each with a jump');
+if(H.play)$('#hT').value=Math.round((H.t%CYC)/CYC*1000);
+}
+
+/* ---------- streaming ---------- */
+const S={cv:$('#cvStream'),t:0,play:!reduce,scale:'city'};
+const LM=[[14,-9,'The Hollow'],[-17,12,'landmark'],[5,20,'landmark'],[-23,-20,'landmark']];
+const BL=[];{const r=rnd(99);for(let gx=-6;gx<=6;gx++)for(let gy=-5;gy<=5;gy++)BL.push({x:gx*70,y:gy*70,hs:20+r()*10,hx:r()<.5?-1:1,hy:r()<.5?-1:1})}
+function ring(x,cx,cy,rad,col,lab,dash){x.strokeStyle=col;x.lineWidth=1.5;x.setLineDash(dash||[5,4]);x.beginPath();x.arc(cx,cy,rad,0,7);x.stroke();x.setLineDash([]);if(lab)txt(x,lab,cx,cy-rad-9,{s:12,a:'center',c:col})}
+function drawStream(){
+const {x,w,h}=fit(S.cv);x.fillStyle=C.bg;x.fillRect(0,0,w,h);const t=S.t,cx=w/2,cy=h/2;
+if(S.scale==='city'){
+const px=10*Math.sin(t*.05),py=8*Math.sin(t*.031+1),vx=.5*Math.cos(t*.05),vy=.248*Math.cos(t*.031+1),vl=Math.hypot(vx,vy)||1,ux=vx/vl,uy=vy/vl;
+const cs=Math.min(w,h)/47,nx=Math.ceil(w/cs/2)+1,ny=Math.ceil(h/cs/2)+1,pcx=Math.floor(px),pcy=Math.floor(py);
+let near=0,far=0,ahead=0;
+for(let i=pcx-nx;i<=pcx+nx;i++)for(let j=pcy-ny;j<=pcy+ny;j++){const dx=i+.5-px,dy=j+.5-py,de=Math.hypot(dx,dy);let f;
+if(de<=3){f=C.near;near++}else if(de<=12){f=C.far;far++;if(de<=5.2&&(dx*ux+dy*uy)/de>.72){f='#6e6b62';ahead++}}else continue;
+x.fillStyle=f;x.fillRect(cx+(i-px)*cs+.5,cy+(j-py)*cs+.5,cs-1,cs-1)}
+ring(x,cx,cy,3*cs,C.ink,'');ring(x,cx,cy,12*cs,C.mute,'far · 3 km · boxes');ring(x,cx,cy,22*cs,C.acc,'landmarks · 5.6 km');
+txt(x,'near · 768 m',cx,cy+3*cs+12,{s:12,a:'center'});
+for(const l of LM){const dx=l[0]-px,dy=l[1]-py,de=Math.hypot(dx,dy),sx=cx+dx*cs,sy=cy+dy*cs;if(sx<-20||sx>w+20||sy<-20||sy>h+20)continue;if(de<=22){x.strokeStyle=C.acc;x.lineWidth=2;x.beginPath();x.arc(sx,sy,6,0,7);x.stroke();dot(x,sx,sy,2.5,C.acc);txt(x,l[2],sx+10,sy,{s:12,c:C.acc})}else dot(x,sx,sy,2.5,'#3d3e3a')}
+x.strokeStyle=C.acc;x.lineWidth=2;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+ux*cs*4.5,cy+uy*cs*4.5);x.stroke();dot(x,cx,cy,5,C.acc);
+txt(x,'built ahead',cx+ux*cs*6.2,cy+uy*cs*6.2,{s:12,a:'center',c:C.ink});
+}else{
+const k=Math.min(w,h)/300,wx=70*Math.sin(t*.06),wy=45*Math.sin(t*.043+.5),S2=(a,b)=>[cx+(a-wx)*k,cy+(b-wy)*k];
+const hubs=[];
+for(const b of BL){const p=S2(b.x-b.hs,b.y-b.hs);x.fillStyle=C.bld;x.fillRect(p[0],p[1],b.hs*2*k,b.hs*2*k);paint(x,p[0],p[0]+b.hs*2*k,p[1]+b.hs*k-4,p[1]+b.hs*k+4,b.x*7+b.y)
+const hx=b.x+b.hx*b.hs*.5,hy=b.y+b.hy*b.hs,dd=Math.hypot(hx-wx,hy-wy);hubs.push([dd,hx,hy])}
+hubs.sort((a,b)=>a[0]-b[0]);let lit=0;
+for(const q of hubs){const p=S2(q[1],q[2]),on=q[0]<=120&&lit<12;if(on)lit++;if(on){x.fillStyle=C.lamp;x.fillRect(p[0]-5*k,p[1]-3*k,10*k,6*k)}else{x.strokeStyle='#4a4943';x.lineWidth=1;x.strokeRect(p[0]-5*k,p[1]-3*k,10*k,6*k)}}
+x.save();x.beginPath();x.arc(cx,cy,40*k,0,7);x.clip();
+for(const b of BL){const p=S2(b.x-b.hs,b.y-b.hs),s2=b.hs*2*k;x.fillStyle=C.room;x.fillRect(p[0],p[1],s2,s2);x.strokeStyle=C.wall;x.lineWidth=1;for(let a=8;a<b.hs*2;a+=9){x.beginPath();x.moveTo(p[0]+a*k,p[1]);x.lineTo(p[0]+a*k,p[1]+s2*.7);x.stroke()}lamp(x,p[0]+s2*.5,p[1]+s2*.5,14*k)}
+x.restore();
+ring(x,cx,cy,120*k,C.lamp,'hubs within 120 m (up to 12)');ring(x,cx,cy,40*k,C.ink,'real storeys within 40 m');ring(x,cx,cy,14*k,C.acc,'',[3,3]);
+txt(x,'collision 14 m',cx,cy+14*k+12,{s:12,a:'center',c:C.acc});dot(x,cx,cy,5,C.acc);
+}
+}
+function streamStats(){const e=$('#sStats'),n=$('#sNote');if(S.scale==='city'){e.innerHTML='<div><strong>256 m</strong>a chunk</div><div><strong>3 · 12 · 22</strong>chunks out: detail, boxes, landmarks</div>';n.textContent='Pale chunks are built from detailed pieces, dark ones are boxes in the haze. Landmarks inside the red ring show through the fog.'}else{e.innerHTML='<div><strong>±2</strong>storeys built round you</div><div><strong>8</strong>storeys in a hub</div>';n.textContent='Inside the 40 m ring buildings are real open floors with their own lamps; outside it they stay painted. Lit squares are hubs that are built.'}}
+
+/* ---------- liminal ---------- */
+const L={cv:$('#cvLim'),t:0,play:!reduce,win:true};
+function drawLim(){
+const {x,w,h}=fit(L.cv);x.fillStyle=C.bg;x.fillRect(0,0,w,h);
+const pad=22,Lc=w-pad*2,pw=Lc/5,psz=Math.min(pw,h*.34),p0=w/2-pw/2,pt=h*.1,yC=h*.74,ch=Math.max(18,h*.06);
+const cyc=(L.t*14)%230,d=Math.min(200,cyc);
+x.fillStyle=C.room;x.fillRect(p0,pt,pw,psz);x.strokeStyle=C.slab;x.lineWidth=2;x.strokeRect(p0,pt,pw,psz);
+x.fillStyle=L.win?C.lim:C.slab;x.fillRect(p0,pt+psz-2,pw,4);
+txt(x,'Real floor plate · 40 m',p0+pw+10,pt+12,{s:12});txt(x,L.win?'its windowed facade':'its painted facade',p0+pw+10,pt+psz-2,{s:12,c:L.win?C.lim:C.mute});
+x.fillStyle=C.limF;x.fillRect(pad,yC-ch/2,Lc,ch);x.strokeStyle=C.lim;x.lineWidth=1.5;x.strokeRect(pad,yC-ch/2,Lc,ch);
+txt(x,L.win?'Inside the run · a 200 m corridor with windows':'Inside the run · sealed, no windows',pad,yC-ch/2-14,{s:12,c:C.lim});
+if(L.win){for(let i=0;i<=20;i++){const wx=pad+Lc*i/20;x.fillStyle='#9fc9d8';x.fillRect(wx-3,yC+ch/2-3,6,4);if(i%2===0){x.strokeStyle='rgba(111,182,207,.28)';x.lineWidth=1;x.beginPath();x.moveTo(wx,yC+ch/2);x.lineTo(p0+pw*i/20,pt+psz+2);x.stroke()}}}
+else{x.strokeStyle=C.wall;x.lineWidth=2;const r=rnd(5);for(let i=1;i<12;i++){const wx=pad+Lc*i/12;const up=r()<.5;x.beginPath();x.moveTo(wx,up?yC-ch/2:yC-ch/2+ch*.45);x.lineTo(wx,up?yC-ch/2+ch*.55:yC+ch/2);x.stroke()}}
+lineC(x,pad,yC,p0,pt+psz*.5,C.acc,[4,4]);lineC(x,pad+Lc,yC,p0+pw,pt+psz*.5,C.acc,[4,4]);
+x.fillStyle=C.acc;x.fillRect(p0-3,pt+psz*.5-6,6,12);x.fillRect(p0+pw-3,pt+psz*.5-6,6,12);x.fillRect(pad-3,yC-6,6,12);x.fillRect(pad+Lc-3,yC-6,6,12);
+txt(x,'door A: same spot both sides',pad,yC+ch/2+16,{s:12,c:C.acc});txt(x,'door B',pad+Lc,yC+ch/2+16,{s:12,c:C.acc,a:'right'});
+const qx=pad+Lc*d/200;who(x,qx,yC-6,C.acc,18);
+if(L.win){const mx=p0+pw*d/200;dot(x,mx,pt+psz,5,C.lim);lineC(x,qx,yC-ch/2,mx,pt+psz+4,C.lim,[3,3])}
+setT($('#lWalk'),Math.round(d)+' m');setT($('#lView'),L.win?Math.round(d/5)+' m':'none');
+}
+
+/* ---------- culling ---------- */
+const K={cv:$('#cvCull'),t:0,play:!reduce,mode:'cone'};
+const KB=[];{const r=rnd(42);for(let i=0;i<150;i++)KB.push([r(),r()*.6,.006+r()*.014])}
+function drawCull(){
+const {x,w,h}=fit(K.cv);x.fillStyle=C.bg;x.fillRect(0,0,w,h);
+const wy=h*.7,g1=w*.47,g2=w*.53,ex=w/2+Math.sin(K.t*.5)*w*.2,ey=h*.96,fr=h*.82,cone=K.mode==='cone';
+const ang=(px,py)=>Math.atan2(px-ex,ey-py),a1=ang(g1,wy),a2=ang(g2,wy),lo=cone?a1:-Math.PI/4,hi=cone?a2:Math.PI/4,far=h*3;
+x.beginPath();x.moveTo(cone?g1:ex,cone?wy:ey);x.lineTo(ex+Math.sin(lo)*far,ey-Math.cos(lo)*far);x.lineTo(ex+Math.sin(hi)*far,ey-Math.cos(hi)*far);x.lineTo(cone?g2:ex,cone?wy:ey);x.closePath();x.fillStyle=cone?'rgba(255,90,54,.12)':'rgba(236,235,230,.06)';x.fill();
+if(cone){x.strokeStyle='rgba(120,120,112,.6)';x.setLineDash([5,4]);x.beginPath();x.arc(ex,ey,fr,-Math.PI*.95,-Math.PI*.05);x.stroke();x.setLineDash([])}
+let n=0;
+for(const b of KB){const bx=b[0]*w,by=b[1]*h*1.0+6,s=b[2]*w;if(by+s>wy-4)continue;const cs=[ang(bx-s,by+s),ang(bx+s,by+s),ang(bx-s,by-s),ang(bx+s,by-s)];const mn=Math.min(...cs),mx=Math.max(...cs);let vis=mx>=lo&&mn<=hi;if(cone&&Math.hypot(bx-ex,by-ey)-s>fr)vis=false;if(vis){n++;x.fillStyle=C.near;x.fillRect(bx-s,by-s,s*2,s*2)}else{x.strokeStyle='#34352f';x.lineWidth=1;x.strokeRect(bx-s,by-s,s*2,s*2)}}
+x.fillStyle=C.room;x.fillRect(0,wy,w,h-wy);x.fillStyle=C.slab;x.fillRect(0,wy-3,g1,6);x.fillRect(g2,wy-3,w-g2,6);x.fillStyle='#9fc9d8';x.fillRect(g1,wy-1,g2-g1,2);
+lineC(x,ex,ey,g1,wy,C.acc,[3,3]);lineC(x,ex,ey,g2,wy,C.acc,[3,3]);who(x,ex,ey-6,C.acc,18);
+txt(x,'window',w/2,wy+16,{s:12,a:'center',c:C.mute});
+if(cone)txt(x,'fog: nothing drawn past here',w*.04,ey-fr*.98+18,{s:12,c:C.mute});
+txt(x,cone?'only the cone through the window':'today: the whole view is drawn',12,h-14,{s:12,c:cone?C.acc:C.ink});
+setT($('#kDrawn'),n+' of '+KB.length);setT($('#kPix'),cone?Math.round((a2-a1)/(Math.PI/2)*100)+'%':'100%');
+}
+
+/* ---------- draw calls ---------- */
+const G={cv:$('#cvDraw'),t:0,play:!reduce};
+function lane(x,w,y0,y1,title,n,t,today){
+const pad=12,bw=Math.max(64,w*.15),cy=(y0+y1)/2+10;
+txt(x,title,pad,y0+10,{s:14,b:1,c:today?C.ink:C.lim});
+x.strokeStyle=C.mute;x.lineWidth=1.5;x.strokeRect(pad,cy-20,bw,40);x.strokeRect(w-pad-bw,cy-20,bw,40);
+txt(x,'Processor',pad+bw/2,cy,{s:13,a:'center'});txt(x,'Graphics card',w-pad-bw/2,cy,{s:12,a:'center'});
+const my=cy+28;
+if(today){x.fillStyle=C.acc;x.fillRect(pad,my,bw,6);x.fillStyle=C.mute;x.fillRect(w-pad-bw,my,bw*.13,6);x.strokeStyle=C.line;x.strokeRect(w-pad-bw,my,bw,6);txt(x,'flat out',pad,my+16,{s:12,c:C.acc});txt(x,'13% busy',w-pad-bw,my+16,{s:12,c:C.mute})}
+else{x.setLineDash([3,3]);x.strokeStyle=C.mute;x.strokeRect(pad,my,bw,6);x.strokeRect(w-pad-bw,my,bw,6);x.setLineDash([]);txt(x,'to measure',pad,my+16,{s:12,c:C.mute});txt(x,'culls hidden sections',w-pad-bw,my+16,{s:12,c:C.lim})}
+const a=pad+bw+6,b=w-pad-bw-6;
+for(let i=0;i<n;i++){const f=(t*(today?.45:.3)+i/n)%1;if(today)dot(x,a+(b-a)*f,cy+((i*37)%9-4),2.2,C.acc);else{x.fillStyle=C.lim;x.fillRect(a+(b-a)*f-9,cy-7,18,14)}}
+}
+function drawDraw(){const {x,w,h}=fit(G.cv);x.fillStyle=C.bg;x.fillRect(0,0,w,h);lane(x,w,4,h*.48,'Today: one draw call per building section',48,G.t,1);lineC(x,12,h*.5,w-12,h*.5,C.line);lane(x,w,h*.52,h*.98,'GPU Resident Drawer: the city stays on the card',3,G.t,0)}
+
+/* ---------- steps ---------- */
+const STEPS=[
+['Real-interiors spike','One ordinary tower built as real storey bands with no portals. Measure frame time flat and in VR, light bleed through walls and collision rebuild cost.','Done: approved in the headset',1],
+['Real storeys everywhere','If the spike holds: every tower’s floors stream as real bands, and doors between rooms become plain doorways. Hubs stay the way in from walkways.','In the game: up to three buildings real at once',1],
+['Liminal runs','Seeded runs of 2–6 storeys that are bigger inside. Sealed runs are common and cost nothing extra; windowed runs are rarer, with squeezed views. Doors anchored, height true, windows sealed.','Next',0],
+['Megastructures','The lab’s 48 m by 8-storey chunks brought into the city as real geometry, tiled across the floor as well as up.','Last',0]];
+const SIDE=[
+['Window-cone culling','Door portals and window views draw only through the opening, on only its part of the screen.','In the game',1],
+['GPU Resident Drawer','DOTS instancing in the building shader, then the drawer with occlusion on, measured before and after.','Measured: off for now (it cost 0.9 ms a frame)',0],
+['The Hollow','First landmark, on main. Its collision and rails are in a test batch.','In the game',1]];
+const row=s=>'<div class="step"><h3></h3><p></p><div class="st"></div></div>';
+function fill(id,arr){const el=$(id);el.innerHTML=arr.map(row).join('');[...el.children].forEach((c,i)=>{c.children[0].textContent=arr[i][0];c.children[1].textContent=arr[i][1];c.children[2].textContent=arr[i][2];if(arr[i][3])c.children[2].classList.add('on')})}
+fill('#steps',STEPS);fill('#side',SIDE);
+
+/* ---------- four kinds of space ---------- */
+const KD=[
+{n:'Hub',where:'Storeys 6–13: an enclosed tall block at walkway level. Walkways land through its walls on both sides, and one branches off higher up.',what:'An enclosed, tall junction block where walkways land and branch. It joins buildings to each other and leads inside.',in:'Straight off a walkway or bridge, through an opening in its wall.',cost:'Built within 120 m, up to 12 at once. The biggest enclosed spaces, so there are few.'},
+{n:'Open space',where:'Three sections here: storeys 1–4, 18–23 and 35–38. Their facade is gone at both ends, so you see the city through them and can walk from one side of the tower to the other.',what:'A slice of the building with its facade gone or open at both ends: a multi-storey open floor plate of columns and slabs, like a piece of megastructure left exposed. 3–4 per building, 4–8 storeys tall.',in:'A walkway landing on its open edge, or real stairs from the rooms beside it.',cost:'Built when you are near. Open ends mean the city behind shows through, so they cost the most to draw.'},
+{n:'Real rooms',where:'Everything else. The storeys round you are built for real; the rest stay painted until you come close. Real stairs join them to the open section above.',what:'Open floor plans streamed as real geometry at their true place, joined by real stairs.',in:'Doorways and stairs from the hub and the open sections.',cost:'Only about ±2 storeys round you within 40 m, so the cost follows you, not the city.'},
+{n:'Liminal space',where:'Storeys 28–31: a sealed run, bigger inside than the tower around it.',what:'A few storey runs per building that bend distance, never height. Mostly sealed, rarely windowed.',in:'An anchored door at its true spot, so you can’t feel the crossing.',cost:'A sealed run costs only its own rooms. A windowed one adds a view render, twice in VR.'}];
+const KCOL=[C.lamp,'#d8d2c2',C.acc,C.lim];
+const Q={cv:$('#cvKinds'),t:0,play:!reduce,sel:0};
+const KS=[];for(let s=0;s<39;s++){let k=2;if(s>=6&&s<=13)k=0;else if((s>=1&&s<=4)||(s>=18&&s<=23)||(s>=35&&s<=38))k=1;else if(s>=28&&s<=31)k=3;KS.push(k)}
+function runs(arr,k){const o=[];let a=-1;for(let s=0;s<=arr.length;s++){const on=s<arr.length&&arr[s]===k;if(on&&a<0)a=s;if(!on&&a>=0){o.push([a,s-1]);a=-1}}return o}
+{const box=$('#krows');KD.forEach((d,i)=>{const r=document.createElement('div');r.className='krow';r.id='kr'+i;const cells=[['h3',d.n,''],['p',d.what,'What it is'],['p',d.in,'How you get in'],['p',d.cost,'Rough cost']];for(const c of cells){const e=document.createElement(c[0]);if(c[2]){const l=document.createElement('i');l.textContent=c[2];e.appendChild(l)}e.appendChild(document.createTextNode(c[1]));r.appendChild(e)}r.addEventListener('click',()=>{Q.play=false;setTour();selKind(i);drawKinds()});box.appendChild(r)})}
+function selKind(i){Q.sel=i;for(let j=0;j<4;j++){$('#k'+j).setAttribute('aria-pressed',String(j===i));const r=$('#kr'+j);if(r&&r.classList)r.classList.toggle('sel',j===i)}setT($('#kName'),KD[i].n);setT($('#kWhere'),KD[i].where)}
+function steps(x,ax,ay,bx,by,n){x.strokeStyle=C.slab;x.lineWidth=2.5;x.beginPath();x.moveTo(ax,ay);const dx=(bx-ax)/n,dy=(by-ay)/n;let px=ax,py=ay;for(let i=0;i<n;i++){px+=dx;x.lineTo(px,py);py+=dy;x.lineTo(px,py)}x.stroke()}
+function openBlock(x,x0,x1,Y,a,b){const yt=Y(b+1),yb=Y(a),gw=x.createLinearGradient(x0,0,x1,0);gw.addColorStop(0,'#3a3c38');gw.addColorStop(.5,'#202220');gw.addColorStop(1,'#3a3c38');x.fillStyle=gw;x.fillRect(x0,yt,x1-x0,yb-yt);const r=rnd(a*31+7);for(let i=0;i<16;i++){const bx=x0+r()*(x1-x0),bw=5+r()*14,bh=(yb-yt)*(.25+r()*.65);x.fillStyle=i%2?'#454740':'#3d3f39';x.fillRect(bx,yb-bh,bw,bh)}x.fillStyle=C.slab;for(let s=a;s<=b+1;s+=2)x.fillRect(x0,Y(s)-2,x1-x0,3);x.fillRect(x0,yt-1,x1-x0,3);x.fillStyle='#5d5a52';for(let c=0;c<=5;c++){const cx=x0+4+(x1-x0-8)*c/5;x.fillRect(cx-2,yt,4,yb-yt)}x.fillStyle=C.bld;for(const ex of [x0,x1]){const d=ex===x0?1:-1;x.beginPath();x.moveTo(ex,yt);x.lineTo(ex+d*10,yt);x.lineTo(ex+d*4,yt+7);x.lineTo(ex,yt+12);x.closePath();x.fill();x.beginPath();x.moveTo(ex,yb);x.lineTo(ex+d*8,yb);x.lineTo(ex,yb-9);x.closePath();x.fill()}}
+function hubBlock(x,x0,x1,Y,a,b,lamps,dl,dr){dl=dl||[];dr=dr||[];for(let s=a;s<=b;s++){const yb=Y(s),yt=Y(s+1);x.fillStyle=C.room;x.fillRect(x0,yt,x1-x0,yb-yt);x.fillStyle=C.slab;const gw=(x1-x0)*.25;if(s===a)x.fillRect(x0,yb-2,x1-x0,2);else{x.fillRect(x0,yb-2,gw,2);x.fillRect(x1-gw,yb-2,gw,2)}x.fillStyle='#4f4d46';const hl=dl.includes(s)?(yb-yt)*.38:yb-yt,hr=dr.includes(s)?(yb-yt)*.38:yb-yt;x.fillRect(x0,yt,5,hl);x.fillRect(x1-5,yt,5,hr)}x.fillStyle='#4f4d46';x.fillRect(x0,Y(b+1)-3,x1-x0,4);lamps.push([(x0+x1)/2,Y(b+1)+7,46]);lamps.push([(x0+x1)/2,Y((a+b)/2),34])}
+function drawKinds(){
+const {x,w,h}=fit(Q.cv);
+if(Q.play){const s=Math.floor(Q.t/4)%4;if(s!==Q.sel)selKind(s)}
+const m=18,N=40,sh=(h-m*1.4)/N,Y=s=>h-m-s*sh,X=f=>f*w;
+const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,C.sky1);g.addColorStop(1,C.sky2);x.fillStyle=g;x.fillRect(0,0,w,h);
+const r0=rnd(11);for(let i=0;i<24;i++){const bx=r0()*w,bw=18+r0()*46,bt=Y(12+r0()*26);x.fillStyle=i%2?'#1f201d':'#23241f';x.fillRect(bx,bt,bw,h-bt)}
+tower(x,0,X(.13),Y,31,8,h);tower(x,X(.87),w,Y,35,9,h);
+const x0=X(.30),x1=X(.70),ps=15,lamps=[];
+x.fillStyle=C.bld;x.fillRect(x0,Y(39),x1-x0,h-Y(39));
+for(let s=0;s<39;s++){const k=KS[s],yb=Y(s),yt=Y(s+1),r=rnd(77+s*5);
+if(k===3){x.fillStyle=C.limF;x.fillRect(x0,yt,x1-x0,yb-yt);x.fillStyle=C.lim;x.fillRect(x0,yb-1.5,x1-x0,1.5);x.strokeStyle='rgba(111,182,207,.55)';x.lineWidth=2;for(let i=0;i<3;i++){const wx=x0+(x1-x0)*(.2+r()*.6);x.beginPath();x.moveTo(wx,yt);x.lineTo(wx,yt+(yb-yt)*.4);x.stroke()}}
+else if(k===2){if(Math.abs(s+.5-ps)<=2.6)room(x,x0,x1,yt,yb,r,lamps);else paint(x,x0,x1,yt,yb,600+s)}}
+hubBlock(x,x0,x1,Y,6,13,lamps,[6],[6,10]);for(const o of runs(KS,1))openBlock(x,x0,x1,Y,o[0],o[1]);
+x.fillStyle=C.slab;x.fillRect(X(.13),Y(6)-1,x0-X(.13),4);x.fillRect(x1,Y(6)-1,X(.87)-x1,4);x.fillRect(x1,Y(10)-1,X(.87)-x1,4);lineC(x,X(.24),Y(18)-sh*.6,X(.76),Y(18)-sh*.6,C.ink,[2,5]);{const f=(Q.t*.07)%1;who(x,X(.24)+(X(.76)-X(.24))*f,Y(18)-sh*.45,C.ink,sh,true)}txt(x,'see straight through',X(.5),Y(18)-sh*1.25,{s:12,a:'center',c:C.ink});txt(x,'walkways land and branch',X(.785),Y(10)-10,{s:12,a:'center',c:C.mute});
+for(const b of [1,18,35]){x.fillRect(X(.24),Y(b)-1,x0-X(.24),4);lineC(x,X(.24),Y(b)-sh*.5,x0,Y(b)-sh*.5,C.wall)}
+steps(x,X(.56),Y(14),X(.66),Y(18),8);
+lamps.forEach(l=>lamp(x,l[0],l[1],l[2]));
+x.fillStyle='rgba(14,15,13,.55)';for(let s=0;s<39;s++)if(KS[s]!==Q.sel)x.fillRect(x0,Y(s+1),x1-x0,Y(s)-Y(s+1));
+x.strokeStyle=KCOL[Q.sel];x.lineWidth=2;for(const o of runs(KS,Q.sel))x.strokeRect(x0-1,Y(o[1]+1)-1,x1-x0+2,Y(o[0])-Y(o[1]+1)+2);
+const lx=X(.715),L4=[[0,10,'Hub · 8 storeys'],[2,15.5,'Real rooms'],[1,20.5,'Open space'],[3,29.5,'Liminal · sealed'],[1,36.5,'Open space'],[1,2.5,'Open space'],[2,25.5,'Real rooms (painted)']];
+for(const l of L4){const c=KCOL[l[0]],on=l[0]===Q.sel;lineC(x,x1,Y(l[1]),lx-4,Y(l[1]),on?c:C.line);txt(x,l[2],lx,Y(l[1]),{s:12,b:on,c:on?c:C.mute})}
+txt(x,'walkway lands',X(.215),Y(18)+12,{s:12,a:'center',c:C.mute});txt(x,'walkway',X(.215),Y(6)+12,{s:12,a:'center',c:C.mute});txt(x,'real stairs',X(.61),Y(18)+10,{s:12,a:'center',c:Q.sel===2?C.acc:C.mute});
+who(x,X(.44),Y(ps)-sh*.45,C.acc,sh);
+}
+
+/* ---------- hubs joining towers ---------- */
+const J={cv:$('#cvConn'),t:0,play:!reduce,last:-1};
+const JP=[[.13,12],[.24,12],[.31,12],[.40,9],[.51,9],[.57,13],[.62,13],[.70,13],[.78,16],[.90,16]];
+const JD=[2.5,2.5,3,2.5,2.5,1.5,2.5,3,2.5];
+const JTOT=JD.reduce((a,b)=>a+b,0),JCYC=JTOT+2;
+function atJ(t){let a=0;for(let i=0;i<JD.length;i++){if(t<=a+JD[i]){const f=(t-a)/JD[i];return{seg:i,x:JP[i][0]+(JP[i+1][0]-JP[i][0])*f,s:JP[i][1]+(JP[i+1][1]-JP[i][1])*f}}a+=JD[i]}const n=JP.length-1;return{seg:JD.length-1,x:JP[n][0],s:JP[n][1]}}
+const JS=[
+['Inside tower A’s hub','Every route between buildings starts and ends in a hub at walkway level.'],
+['Catwalk','A narrow catwalk with a waist-high rail. The rail has gaps, so the drop is always there.'],
+['Stairs down','Hubs rarely line up. Where heights differ, stairs, ramps or a fallen slab make up the difference.'],
+['Through tower B’s hub','No door: you walk straight in. Real stairs and doorways lead on into the building.'],
+['Up inside the hub','The hub’s own stair takes you to the next way out, higher up.'],
+['Gantry, then a ramp','A gantry out of the hub, then a ramp up to the next hub three storeys higher.'],
+['Into tower C’s hub','And on inside: real rooms, open sections and, now and then, a liminal run.']];
+const JMAP=[0,1,2,3,4,4,5,5,6];
+function rail(x,a,b,y,seed){const r=rnd(seed);x.strokeStyle=C.wall;x.lineWidth=1.5;let p=a;while(p<b){const e=Math.min(b,p+18+r()*36);x.beginPath();x.moveTo(p,y);x.lineTo(e,y);x.stroke();for(let q=p;q<=e;q+=9){x.beginPath();x.moveTo(q,y);x.lineTo(q,y+6);x.stroke()}p=e+(r()<.4?9+r()*10:0)}}
+function drawConn(){
+const {x,w,h}=fit(J.cv),now=atJ(J.t%JCYC);
+const m=18,N=33,sh=(h-m*1.4)/N,Y=s=>h-m-s*sh,X=f=>f*w,lamps=[];
+const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,C.sky1);g.addColorStop(1,C.sky2);x.fillStyle=g;x.fillRect(0,0,w,h);
+const r0=rnd(21);for(let i=0;i<24;i++){const bx=r0()*w,bw=18+r0()*40,bt=Y(10+r0()*22);x.fillStyle=i%2?'#1f201d':'#23241f';x.fillRect(bx,bt,bw,h-bt)}
+const T=[[.02,.24,30,8,15,'A',[],[12,14]],[.40,.62,27,6,14,'B',[9,14],[8,13]],[.78,.98,32,12,19,'C',[12,16],[]]];
+for(const t of T){tower(x,X(t[0]),X(t[1]),Y,t[2],Math.round(t[0]*100)+3,h);hubBlock(x,X(t[0]),X(t[1]),Y,t[3],t[4],lamps,t[6],t[7]);txt(x,'tower '+t[5],X((t[0]+t[1])/2),Y(t[2])-12,{s:13,b:1,a:'center'});txt(x,'hub',X((t[0]+t[1])/2),Y(t[4]+1)+12,{s:12,a:'center',c:C.lamp})}
+openBlock(x,X(.02),X(.24),Y,22,25);openBlock(x,X(.40),X(.62),Y,22,25);openBlock(x,X(.78),X(.98),Y,23,26);
+lamps.forEach(l=>lamp(x,l[0],l[1],l[2]));
+x.fillStyle=C.slab;
+x.fillRect(X(.24),Y(12)-1,X(.31)-X(.24),3);rail(x,X(.24),X(.31),Y(12)-sh*.55,3);txt(x,'catwalk',X(.275),Y(12)+11,{s:12,a:'center',c:C.mute});
+steps(x,X(.31),Y(12),X(.40),Y(9),7);txt(x,'stairs',X(.36),Y(9)+12,{s:12,a:'center',c:C.mute});
+x.fillStyle=C.slab;x.fillRect(X(.24),Y(14),X(.40)-X(.24),sh*.7);x.strokeStyle=C.wall;x.lineWidth=1.5;for(let p=X(.24)+6;p<X(.40);p+=12){x.beginPath();x.moveTo(p,Y(14)+sh*.7);x.lineTo(p+6,Y(13.3)+sh*.9);x.stroke()}rail(x,X(.24),X(.40),Y(14)-sh*.55,5);txt(x,'megabridge',X(.32),Y(15)+2,{s:12,a:'center',c:C.mute});
+x.fillStyle='#2c2d29';x.fillRect(X(.24),Y(23.6),X(.40)-X(.24),Y(22)-Y(23.6));x.strokeStyle=C.slab;x.lineWidth=1.5;x.strokeRect(X(.24),Y(23.6),X(.40)-X(.24),Y(22)-Y(23.6));for(let p=X(.24)+6;p<X(.40)-6;p+=11){x.fillStyle=C.win;x.fillRect(p,Y(23.2),6,sh*.5)}txt(x,'skybridge',X(.32),Y(24.3),{s:12,a:'center',c:C.mute});
+x.strokeStyle=C.slab;x.lineWidth=2;x.beginPath();x.moveTo(X(.40),Y(14));for(let s=14;s<22;s++){x.lineTo(s%2?X(.40):X(.37),Y(s+1))}x.stroke();txt(x,'outside stair',X(.365),Y(18.5),{s:12,a:'right',c:C.mute});
+x.fillStyle=C.slab;x.fillRect(X(.62),Y(13)-1,X(.70)-X(.62),3);x.strokeStyle=C.wall;x.lineWidth=1;x.beginPath();for(let p=X(.62),i=0;p<X(.70);p+=8,i++){x.lineTo(p,Y(13)+(i%2?sh*.5:2))}x.stroke();rail(x,X(.62),X(.70),Y(13)-sh*.55,7);txt(x,'gantry',X(.66),Y(13)+sh*.5+11,{s:12,a:'center',c:C.mute});
+x.strokeStyle=C.slab;x.lineWidth=4;x.beginPath();x.moveTo(X(.70),Y(13));x.lineTo(X(.78),Y(16));x.stroke();txt(x,'ramp',X(.715),Y(15.2),{s:12,a:'center',c:C.mute});
+x.fillStyle='#55534c';x.beginPath();x.moveTo(X(.78),Y(12));x.lineTo(X(.78),Y(12)+sh*.5);x.lineTo(X(.625),Y(8)+sh*.5);x.lineTo(X(.625),Y(8));x.closePath();x.fill();txt(x,'fallen slab',X(.70),Y(8.6)+12,{s:12,a:'center',c:C.mute});
+x.fillStyle='#2c2d29';x.strokeStyle=C.slab;x.lineWidth=1.5;x.beginPath();if(x.roundRect)x.roundRect(X(.62),Y(24.4),X(.78)-X(.62),Y(23)-Y(24.4),(Y(23)-Y(24.4))/2);else x.rect(X(.62),Y(24.4),X(.78)-X(.62),Y(23)-Y(24.4));x.fill();x.stroke();txt(x,'tube',X(.70),Y(25)-2,{s:12,a:'center',c:C.mute});
+x.fillStyle=C.slab;x.beginPath();x.moveTo(X(.78),Y(28));x.lineTo(X(.69),Y(28));x.lineTo(X(.70),Y(28)+4);x.lineTo(X(.685),Y(28)+6);x.lineTo(X(.78),Y(28)+6);x.closePath();x.fill();rail(x,X(.70),X(.78),Y(28)-sh*.55,9);x.fillRect(X(.675),Y(26.8),5,4);x.fillRect(X(.68),Y(25.9),4,3);txt(x,'broken bridge (rare)',X(.73),Y(29.4),{s:12,a:'center',c:C.mute});
+txt(x,'rails: waist high, with gaps',X(.66),Y(11)+2,{s:12,a:'center',c:C.mute});
+const px=X(now.x),py=Y(now.s)-sh*.45;who(x,px,py,C.acc,sh);
+const si=JMAP[now.seg];if(si!==J.last){J.last=si;setT($('#jStage'),JS[si][0]);setT($('#jText'),JS[si][1])}
+}
+
+/* ---------- per-building balance ---------- */
+const BAL={cv:$('#cvBal'),t:0,play:!reduce},CAP=36;
+const BT=(()=>{const r=rnd(515),a=[];for(let i=0;i<9;i++){const lean=i===1||i===7?'liminal':i===3||i===5?'real':(r()<.5?'real':'liminal'),L=lean==='liminal';
+const bl=[],open=3+(r()<.4?1:0);for(let j=0;j<open;j++)bl.push([1,4+Math.floor(r()*3)]);
+const nl=L?2+Math.floor(r()*2):(r()<.5?1:0);for(let j=0;j<nl;j++)bl.push([3,L?3+Math.floor(r()*3):2+Math.floor(r()*2)]);
+for(let j=bl.length-1;j>0;j--){const q=Math.floor(r()*(j+1));const tmp=bl[j];bl[j]=bl[q];bl[q]=tmp}
+const ks=[2,2,2,2,2,2,0,0,0,0,0,0,0,0];for(const b of bl){const gap=(L?1:2)+Math.floor(r()*(L?2:3));for(let j=0;j<gap;j++)ks.push(2);for(let j=0;j<b[1];j++)ks.push(b[0])}ks.push(2,2);
+const n=[0,0,0,0];ks.forEach(k=>n[k]++);a.push({top:ks.length,lean,ks,n,open,cost:3+2*open+.3*n[2]+.05*n[3]})}return a})();
+const BTOP=Math.max(...BT.map(b=>b.top));
+function drawBal(){
+const {x,w,h}=fit(BAL.cv);x.fillStyle=C.bg;x.fillRect(0,0,w,h);
+const n=BT.length,colW=w/n,tw=colW*.62,base=h-46,sh=(base-34)/BTOP,pxp=(.5+.45*Math.sin(BAL.t*.12))*w,reach=colW*2.2;
+const order=BT.map((b,i)=>({i,d:Math.abs((i+.5)*colW-pxp)})).filter(o=>o.d<=reach).sort((a,b)=>a.d-b.d);
+let used=0;const built=new Set(),wait=new Set();for(const o of order){const c=BT[o.i].cost;if(used+c<=CAP){used+=c;built.add(o.i)}else wait.add(o.i)}
+const wy=base-8*sh;x.fillStyle=C.slab;x.fillRect(0,wy-1,w,3);
+for(let i=0;i<n;i++){const b=BT[i],x0=(i+.5)*colW-tw/2,on=built.has(i);
+for(let s=0;s<b.top;s++){const k=b.ks[s],yb=base-s*sh;let col;if(k===0)col=on?C.lamp:'#4d4838';else if(k===1)col=on?'#d8d2c2':'#4a4842';else if(k===3)col=on?C.lim:'#2f4a54';else col=on&&s>=14&&s<=16?C.acc:(on?'#5f5c55':'#33342f');x.fillStyle=col;x.fillRect(x0,yb-sh+.7,tw,sh-.7)}
+if(wait.has(i)){x.setLineDash([4,3]);x.strokeStyle=C.mute;x.lineWidth=1;x.strokeRect(x0-3,base-b.top*sh-3,tw+6,b.top*sh+6);x.setLineDash([]);txt(x,'waits',x0+tw/2,base-b.top*sh-13,{s:12,a:'center',c:C.mute})}
+let bx=x0;for(let k=0;k<4;k++){const ww=tw*b.n[k]/b.top;x.fillStyle=[C.lamp,'#d8d2c2','#7a776d',C.lim][k];x.fillRect(bx,base+8,ww,7);bx+=ww}
+if(i===1||i===5)txt(x,b.lean==='liminal'?'leans liminal':'leans real',x0+tw/2,base+30,{s:12,a:'center',c:b.lean==='liminal'?C.lim:C.ink})}
+x.strokeStyle='rgba(255,90,54,.6)';x.lineWidth=1.5;x.setLineDash([4,4]);x.beginPath();x.moveTo(Math.max(2,pxp-reach),12);x.lineTo(Math.min(w-2,pxp+reach),12);x.stroke();x.setLineDash([]);txt(x,'in reach',pxp,24,{s:12,a:'center',c:C.acc});
+who(x,pxp,wy-14,C.acc,14);
+setT($('#bUsed'),Math.round(used)+' of '+CAP);setT($('#bBuilt'),String(built.size));setT($('#bWait'),String(wait.size));
+}
+
+/* ---------- controls and loop ---------- */
+const figs=[[H,drawHero],[Q,drawKinds],[J,drawConn],[BAL,drawBal],[S,drawStream],[L,drawLim],[K,drawCull],[G,drawDraw]];
+const setTour=playBtn('#kTour',Q,drawKinds,'Pause tour','Play tour');playBtn('#jPlay',J,drawConn);playBtn('#bPlay',BAL,drawBal);
+[0,1,2,3].forEach(i=>$('#k'+i).addEventListener('click',()=>{Q.play=false;setTour();selKind(i);drawKinds()}));
+selKind(0);
+function playBtn(id,f,draw,on,off){const b=$(id);const set=()=>{b.textContent=f.play?(on||'Pause'):(off||'Play')};set();b.addEventListener('click',()=>{f.play=!f.play;set();draw()});return set}
+const setH=playBtn('#hPlay',H,drawHero);playBtn('#sPlay',S,drawStream);playBtn('#lPlay',L,drawLim);playBtn('#kPlay',K,drawCull);playBtn('#gPlay',G,drawDraw);
+function seg(ids,cb){ids.forEach((id,i)=>$(id).addEventListener('click',()=>{ids.forEach((j,k)=>$(j).setAttribute('aria-pressed',String(k===i)));cb(i)}))}
+seg(['#hNew','#hOld'],i=>{H.mode=i?'old':'new';drawHero()});
+seg(['#sCity','#sBld'],i=>{S.scale=i?'bld':'city';streamStats();drawStream()});
+seg(['#lWin','#lSeal'],i=>{L.win=!i;$('#lNote').textContent=L.win?'The mapped dot on the facade is where your view is taken from: it moves a fifth as fast as you.':'A sealed run renders nothing outside itself: no views, no extra cost.';drawLim()});
+seg(['#kCone','#kFull'],i=>{K.mode=i?'full':'cone';drawCull()});
+$('#hT').addEventListener('input',e=>{H.t=e.target.value/1000*CYC;H.play=false;setH();drawHero()});
+$('#lNote').textContent='The mapped dot on the facade is where your view is taken from: it moves a fifth as fast as you.';
+streamStats();
+if(reduce){H.t=18;S.t=10;L.t=6;K.t=1;G.t=1}
+const vis=new Set();
+const io=new IntersectionObserver(es=>{for(const e of es){const f=figs.find(q=>q[0].cv===e.target);if(e.isIntersecting)vis.add(f);else vis.delete(f)}});
+figs.forEach(f=>io.observe(f[0].cv));
+const ro=new ResizeObserver(()=>figs.forEach(f=>f[1]()));figs.forEach(f=>ro.observe(f[0].cv));
+let last=performance.now();
+function loop(n){const dt=Math.min(.1,(n-last)/1000);last=n;for(const f of vis){if(f[0].play){f[0].t+=dt;f[1]()}}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+if(document.fonts)document.fonts.ready.then(()=>figs.forEach(f=>f[1]()));
+}
+</script>
+</body>
+</html>
