@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hub types: concept vs in game · Megacity</title>
+<meta name="description" content="Every kind of hub in Megacity, its early concept art next to a screenshot from the game, with an honest status for each.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#161715;--bg2:#1e1f1c;--ink:#ecebe6;--mute:#a9a79e;--line:#3a3b37;--acc:#ff5a36;--lim:#6fb6cf;--lamp:#f3e3b5;--ok:#8fc27a;--bad:#e5484d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+html{scroll-padding-top:72px}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;font-weight:800;line-height:1.05;margin:0 0 .45em}
+h1{font-size:clamp(32px,4.6vw,52px);max-width:20ch}
+h2{font-size:clamp(26px,3.2vw,38px);max-width:26ch}
+h3{font-size:20px;margin-top:28px}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.alt{background:var(--bg2)}
+nav.scroll{display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+nav a{flex:none;color:var(--mute);text-decoration:none;padding:12px 12px;border-radius:6px;font-size:15px}
+nav a:hover{color:var(--ink);background:var(--bg2)}
+a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+p{max-width:68ch;margin:0 0 .8em}
+.lead{color:var(--mute);font-size:17px}
+.small{font-size:14px;color:var(--mute)}
+img{max-width:100%;height:auto;display:block;border-radius:10px;background:#121311}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(14px,2.5vw,28px);align-items:start;margin-top:16px}
+@media(max-width:760px){.pair{grid-template-columns:minmax(0,1fr)}}
+.pair figure{margin:0}
+.pair img.tall{max-height:620px;width:auto;margin-inline:auto}
+figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+figcaption b{color:var(--ink);font-weight:600}
+.none{display:flex;align-items:center;justify-content:center;min-height:220px;border:1px dashed var(--line);border-radius:10px;color:var(--mute);font-size:15px;padding:20px;text-align:center}
+.status{margin:16px 0 0;padding:6px 0 6px 14px;border-left:3px solid var(--mute);max-width:80ch}
+.status b{display:block;font-size:17px}
+.status.ok{border-left-color:var(--ok)}.status.ok b{color:var(--ok)}
+.status.diff{border-left-color:var(--acc)}.status.diff b{color:var(--acc)}
+.status.rej{border-left-color:var(--bad)}.status.rej b{color:var(--bad)}
+.status.todo{border-left-color:var(--lim)}.status.todo b{color:var(--lim)}
+.status span{color:var(--mute)}
+.sum{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr);gap:0 20px;margin-top:18px;max-width:900px}
+.sum div{padding:8px 0;border-top:1px solid var(--line)}
+.sum a{color:var(--ink)}
+@media(max-width:620px){.sum{grid-template-columns:minmax(0,1fr)}.sum div:nth-child(even){border-top:0;padding-top:0}}
+.c-ok{color:var(--ok)}.c-diff{color:var(--acc)}.c-rej{color:var(--bad)}.c-todo{color:var(--lim)}
+footer{color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<header class="band"><div class="in">
+<p class="small"><a href="../../assets" style="color:var(--mute)">&larr; Megacity asset tracker</a></p>
+<h1>Hub types: the concept art next to the game</h1>
+<p class="lead">These are screenshots from the game's automated test runs on 15 December 2026, shown next to the early AI concept art each kind of hub is being built towards.</p>
+<p class="small">A hub is a real, multi-storey room where the walkways meet a building and lead inside. None of the game shots has the concepts' fog, moss and rust stains yet, so the statuses below are about shape and layout. Some shots still show the test overlay text.</p>
+<div class="sum" aria-label="Status of every hub type">
+<div><a href="#facade">Facade hub</a></div><div class="c-ok">In the game, matches the reference</div>
+<div><a href="#protruding">Protruding hub</a></div><div class="c-diff">In the game, doesn't match yet</div>
+<div><a href="#recessed">Recessed hub</a></div><div class="c-ok">In the game, matches the reference</div>
+<div><a href="#side-doors">Side doorways</a></div><div class="c-diff">In the game, doesn't match yet</div>
+<div><a href="#paths">Outside paths: stair</a></div><div class="c-ok">In the game, matches the reference</div>
+<div><a href="#paths">Outside paths: ladder</a></div><div class="c-diff">In the game, doesn't match yet</div>
+<div><a href="#paths">Outside paths: corner ledge</a></div><div>In the game, no concept image to compare with</div>
+<div><a href="#dead-ends">Dead ends</a></div><div class="c-diff">In the game, doesn't match yet</div>
+<div><a href="#sections">Open sections</a></div><div class="c-diff">In the game, doesn't match yet</div>
+<div><a href="#start-room">Start room</a></div><div class="c-ok">In the game, matches the reference</div>
+<div><a href="#dock">Dock hub (Red Sea)</a></div><div class="c-rej">Rejected, being redone</div>
+</div>
+</div></header>
+
+<nav class="scroll" aria-label="Hub types">
+<a href="#facade">Facade hub</a><a href="#protruding">Protruding</a><a href="#recessed">Recessed</a><a href="#side-doors">Side doorways</a><a href="#paths">Outside paths</a><a href="#dead-ends">Dead ends</a><a href="#sections">Open sections</a><a href="#start-room">Start room</a><a href="#dock">Dock hub</a>
+</nav>
+
+<section class="band" id="facade"><div class="in">
+<h2>Facade hub</h2>
+<p>The basic hub: a tall room built into a building where a walkway arrives, with galleries on every storey, stairs, and doors at the back that lead deeper inside.</p>
+<div class="pair">
+<figure><img src="ref-hub-inside-11.jpg" width="1280" height="731" alt="Concept: inside a tall concrete hub, stacked galleries with doors on both sides, stairs and bridges crossing a foggy void." loading="lazy"><figcaption><b>Early AI concept</b></figcaption></figure>
+<figure><img src="game-hub-arriving.jpg" width="1067" height="824" alt="Game: walking off a walkway into a hub, stacked galleries with railings on both sides and a bridge leading to a door in the back wall." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b>: arriving from the walkway</figcaption></figure>
+</div>
+<p class="status ok"><b>In the game, matches the reference</b><span>Stacked galleries on both sides and a bridge straight through to the back door, as in the concept. Plainer and boxier, and the stairs are out of frame here.</span></p>
+</div></section>
+
+<section class="band alt" id="protruding"><div class="in">
+<h2>Protruding hub</h2>
+<p>A hub that sticks out of the building as a box hanging over the drop, with the walkway arriving at a door in its side.</p>
+<div class="pair">
+<figure><img src="ref-hub-protruding-29.jpg" width="1088" height="720" alt="Concept: a concrete box cantilevered off a tower in fog, its front a big window grid showing stairs inside, a railed walkway reaching its side." loading="lazy"><figcaption><b>Early AI concept</b></figcaption></figure>
+<figure><img src="game-protruding.jpg" width="740" height="574" alt="Game: a plain concrete box standing out from a facade, with a flat roof, a parapet, rows of small windows and a railed ledge to a doorway." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b>, cropped from the outside-stair shot below</figcaption></figure>
+</div>
+<p class="status diff"><b>In the game, doesn't match yet: a solid box with ordinary windows</b><span>The concept's tall glass front, with the stairs showing through it, isn't there. The test run's own close-up of this hub only shows a dark wall from inside, so this view is taken from another shot.</span></p>
+</div></section>
+
+<section class="band" id="recessed"><div class="in">
+<h2>Recessed hub</h2>
+<p>A hub cut into the building instead: a tall open cavity in the facade with galleries and stairs stacked inside it, open to the air.</p>
+<div class="pair">
+<figure><img src="ref-hub-recessed-11.jpg" width="1088" height="720" alt="Concept: a tall open cavity in a stained concrete tower with stacked railed galleries and a walkway entering at the bottom." loading="lazy"><figcaption><b>Early AI concept</b></figcaption></figure>
+<figure><img src="game-recessed.jpg" width="1067" height="824" alt="Game: a tall dark cavity in a tower, stacked railed galleries and stairs inside it, a walkway bridge below." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b></figcaption></figure>
+</div>
+<p class="status ok"><b>In the game, matches the reference</b><span>A tall open cavity with galleries and stairs stacked inside, as in the concept. Clean flat surfaces for now.</span></p>
+</div></section>
+
+<section class="band alt" id="side-doors"><div class="in">
+<h2>Side doorways</h2>
+<p>A doorway in a hub's side wall that lets you out into the rooms along the building's windows, so you are never stuck between the open air and the dark core.</p>
+<div class="pair">
+<figure><img src="ref-hub-inside-29.jpg" width="1280" height="731" alt="Concept: a bright concrete hub with stairs down the middle and plain wooden doors set in its side walls." loading="lazy"><figcaption><b>Early AI concept</b> (a hub with doors in its side walls; no image was made for the side doorway itself)</figcaption></figure>
+<figure><img src="game-side-door.jpg" width="1067" height="824" alt="Game: looking through a plain rectangular opening in a dark hub wall onto a dim floor with a railing and towers beyond." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b></figcaption></figure>
+</div>
+<p class="status diff"><b>In the game, doesn't match yet: a bare opening in a dark wall</b><span>The doorway works, but it has no door or frame, and what lies beyond is dim and empty.</span></p>
+</div></section>
+
+<section class="band" id="paths"><div class="in">
+<h2>Outside paths between hubs</h2>
+<p>A building's hubs are joined on the outside of the tower: a concrete fire stair, a ladder bolted to the wall, or a ledge that runs round a corner to the next face.</p>
+
+<h3>Stair</h3>
+<div class="pair">
+<figure><img class="tall" src="ref-paths-29.jpg" width="720" height="1088" alt="Concept: a concrete box low on a tower with a railed zigzag stair climbing the facade above it to balconies, and a bridge reaching the box." loading="lazy"><figcaption><b>Early AI concept</b></figcaption></figure>
+<figure><img src="game-path-stair.jpg" width="1067" height="824" alt="Game: a railed concrete stair climbing a facade from the ledge in front of a box-shaped hub to landings higher up." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b></figcaption></figure>
+</div>
+<p class="status ok"><b>In the game, matches the reference</b><span>A railed stair zigzags up the facade from the ledge of the hub below, much as in the concept. This one happens to be broken further up (see dead ends).</span></p>
+
+<h3>Ladder</h3>
+<div class="pair">
+<figure><img class="tall" src="ref-paths-11.jpg" width="720" height="1088" alt="Concept: a long steel ladder bolted to a stained tower wall above a concrete box, beside an outside stair." loading="lazy"><figcaption><b>Early AI concept</b></figcaption></figure>
+<figure><img src="game-path-ladder.jpg" width="1067" height="824" alt="Game: looking straight down from the top of a ladder, thick orange rails dropping between towers." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b>: looking down from the top</figcaption></figure>
+</div>
+<p class="status diff"><b>In the game, doesn't match yet: thick placeholder rails</b><span>The ladder can be climbed, but its rails are chunky blocks, and from below it is hard to pick out against the wall.</span></p>
+
+<h3>Corner ledge</h3>
+<div class="pair">
+<div class="none">No concept image was made for the corner ledge.</div>
+<figure><img src="game-path-corner.jpg" width="1067" height="824" alt="Game: a narrow ledge with a steel railing running along a tower's face towards its corner, other towers close by." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b></figcaption></figure>
+</div>
+<p class="status todo"><b>In the game, no concept image to compare with</b><span>A railed ledge runs along the face and round the corner to the next hub.</span></p>
+</div></section>
+
+<section class="band alt" id="dead-ends"><div class="in">
+<h2>Dead ends</h2>
+<p>About half the outside paths are broken somewhere: the stair stops in mid-air, so you have to find your way through the building instead.</p>
+<div class="pair">
+<figure><img src="ref-dead-end-29.jpg" width="1088" height="720" alt="Concept: an outside stair that breaks off in mid-air past a steel door, bent railings and rebar hanging into the fog." loading="lazy"><figcaption><b>Early AI concept</b></figcaption></figure>
+<figure><img src="game-dead-end.jpg" width="1067" height="824" alt="Game: from below a broken outside stair, a short stub with a railing and the next flight starting well above it." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b>: looking up at the gap</figcaption></figure>
+</div>
+<p class="status diff"><b>In the game, doesn't match yet: the stair just stops</b><span>The gap is there, but it is a clean cut: no hanging rebar, bent railing or broken concrete, so it doesn't read as a collapse.</span></p>
+</div></section>
+
+<section class="band" id="sections"><div class="in">
+<h2>Open sections</h2>
+<p>A few storeys of a building whose facade has fallen away or was never closed in, so you step off a path straight onto real floors and rooms.</p>
+<div class="pair">
+<figure><img src="ref-open-outside2-29.jpg" width="1280" height="731" alt="Concept: a plain concrete tower in fog with a tall open slot cut into its face and a bridge leaving its side." loading="lazy"><figcaption><b>Early AI concept</b> (open space; the nearest image we have)</figcaption></figure>
+<figure><img src="game-section.jpg" width="1067" height="824" alt="Game: storeys of open floor with broken edges seen through a building's concrete frame, next to a neighbouring tower." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b></figcaption></figure>
+</div>
+<p class="status diff"><b>In the game, doesn't match yet: open floors behind the facade's frame</b><span>The floors are open to the air, but they sit behind the building's frame grid rather than in one deep opening in a solid wall, and the broken edges are hard to see.</span></p>
+</div></section>
+
+<section class="band alt" id="start-room"><div class="in">
+<h2>Start room</h2>
+<p>Where the game begins: you wake in a small room beside a hub, with a window onto the city and a name tag on the door.</p>
+<div class="pair">
+<figure><img src="ref-start-room.jpg" width="1280" height="731" alt="Concept: a small bare concrete room with a mattress under a big window onto foggy towers and bridges, a note pinned to the open door." loading="lazy"><figcaption><b>Early AI concept</b></figcaption></figure>
+<figure><img src="game-start-room.jpg" width="1067" height="824" alt="Game: a dark bare room with a big window onto a walkway and towers, an ALLOTTED name tag on the wall by the door." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b>: on waking</figcaption></figure>
+</div>
+<p class="status ok"><b>In the game, matches the reference</b><span>A bare room, a big window onto the walkways and towers, and a tag by the door. The mattress is still a plain block.</span></p>
+</div></section>
+
+<section class="band" id="dock"><div class="in">
+<h2>Dock hub (Red Sea)</h2>
+<p>A hub at the water at the bottom of the city: boats come in through a tall water gate, and stairs lead up into the building.</p>
+<div class="pair">
+<figure><img class="tall" src="ref-dock-entrance.jpg" width="768" height="1344" alt="Concept: a tall dark water gate in a concrete tower at the waterline, a lamp over a small door, ladders and a slipway into red water." loading="lazy"><figcaption><b>Early AI concept</b>: the way in</figcaption></figure>
+<figure><img src="game-dock-in-game.jpg" width="1067" height="824" alt="Game: from the water, a low dark room with a few small lamps under a heavy ceiling and a doorway at the back." loading="lazy"><figcaption><b>In the game (test run, 15 Dec 2026)</b>: from the water</figcaption></figure>
+</div>
+<div class="pair">
+<figure><img src="ref-dock-inside.jpg" width="1280" height="731" alt="Concept: inside a dock hub, a flooded channel of red water between quays, galleries on many storeys, a rusted gantry crane and a moored boat." loading="lazy"><figcaption><b>Early AI concept</b>: inside</figcaption></figure>
+<figure><img src="game-dock-test.jpg" width="1280" height="611" alt="Game: a newer test version from the water, a single low dark storey with a lamp over a doorway at the back." loading="lazy"><figcaption><b>A newer test version, not in the game (test run, 15 Dec 2026)</b></figcaption></figure>
+</div>
+<p class="status rej"><b>Rejected, being redone</b><span>The dock hub in the game is a low, dark room, and the newer test version was rejected too: one low dark storey, not a multi-storey hub. The concept's tall water gate, stacked galleries and crane aren't there yet.</span></p>
+</div></section>
+
+<footer class="band alt"><div class="in">
+<p>Game screenshots: automated test runs, 15 December 2026. Concept images: early AI art used as a guide, not final designs.</p>
+</div></footer>
+</body>
+</html>
