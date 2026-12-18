@@ -308,6 +308,30 @@ let host=null;
 function add(geo,mat,ud,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.userData=ud;(host||root).add(m);made.push(m);return m}
 function bx(w,h,d,x,y,z,mat,ud){return add(new THREE.BoxGeometry(w,h,d),mat,ud,x,y+h/2,z)}
 function U(label,who,step,ring,extra){return Object.assign({label,who,step,ring},extra||{})}
+/* Stairwells. Every stair, ladder and lift is a vertical void, registered once from the plan before anything is
+   drawn; every floor reads the list and leaves the void open. A void runs from the floor its lowest flight starts on
+   (kept: you start there) up to the floor its top flight arrives at (opened, with a landing at the door). No floor is
+   ever laid across a stair (the user, 12-18: "The floor can't stay solid..because then it blocks the stairs"). */
+let WELLS=[];
+function well(x0,x1,z0,z1,yb,yt){if(yt>yb)WELLS.push({x0,x1,z0,z1,yb,yt})}
+function floorRect(w,h,d,x,y,z,mat,ud){
+ const X0=x-w/2,X1=x+w/2,Z0=z-d/2,Z1=z+d/2,yc=y+h/2;
+ const hs=WELLS.filter(q=>yc>q.yb+.6&&yc<q.yt+.6&&q.x0<X1&&q.x1>X0&&q.z0<Z1&&q.z1>Z0)
+  .map(q=>({x0:Math.max(X0,q.x0),x1:Math.min(X1,q.x1),z0:Math.max(Z0,q.z0),z1:Math.min(Z1,q.z1)}));
+ if(!hs.length)return bx(w,h,d,x,y,z,mat,ud);
+ const cuts=(a,b,k0,k1)=>[...new Set([a,b,...hs.flatMap(q=>[q[k0],q[k1]])])].sort((m,n)=>m-n);
+ const xs=cuts(X0,X1,'x0','x1'),zs=cuts(Z0,Z1,'z0','z1');let first=null;
+ for(let j=0;j<zs.length-1;j++){const cz=(zs[j]+zs[j+1])/2,open=i=>{const cx=(xs[i]+xs[i+1])/2;return hs.some(q=>cx>q.x0&&cx<q.x1&&cz>q.z0&&cz<q.z1)};
+  let i=0;while(i<xs.length-1){if(open(i)){i++;continue}let k=i;while(k+1<xs.length-1&&!open(k+1))k++;
+   const m=bx(xs[k+1]-xs[i],h,zs[j+1]-zs[j],(xs[i]+xs[k+1])/2,y,cz,mat,ud);first=first||m;i=k+1}}
+ return first}
+/* the check: any flat piece drawn (by whoever) inside a stairwell, between its bottom floor and its top, is a fault */
+function stairCheck(m0){const bad=[];
+ for(let i=m0;i<made.length;i++){const m=made[i],g=m.geometry&&m.geometry.parameters,u=m.userData||{};
+  if(!g||g.height===undefined||g.height>.7||g.width<1||g.depth<1||u.who==='plan'||m.rotation.x||m.rotation.y||m.rotation.z||/landing|flight|stair|lift|rung|rail|cable|debris|lamp/i.test(u.label||''))continue;
+  const X0=m.position.x-g.width/2,X1=m.position.x+g.width/2,Z0=m.position.z-g.depth/2,Z1=m.position.z+g.depth/2,yc=m.position.y;
+  if(WELLS.some(q=>yc>q.yb+.6&&yc<q.yt+.6&&Math.min(X1,q.x1)-Math.max(X0,q.x0)>.05&&Math.min(Z1,q.z1)-Math.max(Z0,q.z0)>.05))bad.push(u.label||'a floor')}
+ return[...new Set(bad)]}
 
 /* walls of a band: four faces with an optional gap [gx0,gx1] in the front face */
 function walls(cx,f,y0,n,kind,label,gap,sec){
@@ -317,7 +341,7 @@ function walls(cx,f,y0,n,kind,label,gap,sec){
  if(!gap)face(f.w,cx,f.d/2-T/2,0);
  else{const l=gap[0]-(-f.w/2),r=f.w/2-gap[1];if(l>.2)face(l,cx-f.w/2+l/2,f.d/2-T/2,0);if(r>.2)face(r,cx+f.w/2-r/2,f.d/2-T/2,0)}
 }
-function slab(cx,f,y,label,who,step,ring,sec,mat){return bx(f.w-.4,.4,f.d-.4,cx,y,0,mat||M('slab',{color:'#78736a'}),U(label,who,step,ring,{sec}))}
+function slab(cx,f,y,label,who,step,ring,sec,mat){return floorRect(f.w-.4,.4,f.d-.4,cx,y,0,mat||M('slab',{color:'#78736a'}),U(label,who,step,ring,{sec}))}
 function flight(x,y0,z0,z1,w,rise,mat,ud){const L=Math.abs(z1-z0),len=Math.hypot(L,rise);const m=add(new THREE.BoxGeometry(w,.25,len),mat,ud,x,y0+rise/2,(z0+z1)/2);m.rotation.x=(z1>z0?-1:1)*Math.atan2(rise,L);return m}
 
 function kitFacade(cx,f,y0,n,kind,sec,skipFront){
@@ -344,45 +368,53 @@ function extrude(cx,f,y0,n,ext,sec,r,skipFront){
 function roomsInside(cx,f,y0,n,style,sec,r,lim){
  const c=colors(),mat=M((lim?'lim':'room')+S.who,{color:lim?c.lim:c.rooms}),prog=lim?'liminal floor':(sec?'rooms in a section, ':'real floors, ')+style;
  const ud=l=>U('Room builder: '+l+' ('+prog+')','rooms',6,5,{sec});const iw=f.w-1.6,id=f.d-1.6,wh=H-.45;
- if(lim){for(let k=0;k<n;k++){const y=y0+k*H;if(k)bx(iw,.3,id,cx,y,0,mat,ud('floor'));bx(iw,wh,.2,cx,y+.3,2,mat,ud('corridor wall'));bx(iw,wh,.2,cx,y+.3,-2,mat,ud('corridor wall'));for(let p=-iw/2+4;p<iw/2;p+=4)bx(.2,wh,id/2-2,cx+p,y+.3,(id/4+1)*(k%2?1:-1),mat,ud('repeating room wall'))}return}
+ if(lim){for(let k=0;k<n;k++){const y=y0+k*H;if(k)floorRect(iw,.3,id,cx,y,0,mat,ud('floor'));bx(iw,wh,.2,cx,y+.3,2,mat,ud('corridor wall'));bx(iw,wh,.2,cx,y+.3,-2,mat,ud('corridor wall'));for(let p=-iw/2+4;p<iw/2;p+=4)bx(.2,wh,id/2-2,cx+p,y+.3,(id/4+1)*(k%2?1:-1),mat,ud('repeating room wall'))}return}
  const lv=style==='halls'?3:1;
- for(let k=0;k<n;k+=lv){const y=y0+k*H,hh=Math.min(lv,n-k)*H-.45;if(k)bx(iw,.3,id,cx,y,0,mat,ud('floor'));
+ for(let k=0;k<n;k+=lv){const y=y0+k*H,hh=Math.min(lv,n-k)*H-.45;if(k)floorRect(iw,.3,id,cx,y,0,mat,ud('floor'));
   if(style==='offices'){bx(iw-6,hh,.2,cx,y+.3,1.6,mat,ud('corridor wall'));bx(iw-6,hh,.2,cx,y+.3,-1.6,mat,ud('corridor wall'));for(let p=-iw/2+6;p<iw/2-3;p+=6){bx(.2,hh,id/2-2,cx+p,y+.3,id/4+.8,mat,ud('office wall'));bx(.2,hh,id/2-2,cx+p,y+.3,-id/4-.8,mat,ud('office wall'))}}
   if(style==='halls'){for(let p=-iw/2+12;p<iw/2-4;p+=12)bx(.3,hh,id,cx+p,y+.3,0,mat,ud('hall wall'))}
   if(style==='warren'){for(let p=-iw/2+3.5;p<iw/2-1;p+=3.5)for(let q=-id/2+3.5;q<id/2-1;q+=3.5){if(r()<.55)bx(.2,hh,3.3,cx+p,y+.3,q-1.75,mat,ud('warren wall'));if(r()<.45)bx(3.3,hh,.2,cx+p-1.75,y+.3,q,mat,ud('warren wall'))}}
-  if(style==='mezz'){bx(iw/2,.3,id,cx-iw/4,y+H/2,0,mat,ud('mezzanine'));for(let p=-iw/2+8;p<iw/2;p+=8)bx(.2,hh,id/3,cx+p,y+.3,id/3,mat,ud('room wall'))}
+  if(style==='mezz'){floorRect(iw/2,.3,id,cx-iw/4,y+H/2,0,mat,ud('mezzanine'));for(let p=-iw/2+8;p<iw/2;p+=8)bx(.2,hh,id/3,cx+p,y+.3,id/3,mat,ud('room wall'))}
  }
 }
 
+/* a hub hall's depth by style, and its main stair's line: inside the building's plate (never out in a protrusion),
+   from behind the back gallery to the front */
+function hubDims(cx,f,sec){const st=sec.style,zf=f.d/2,hw=Math.min(f.w*.6,24);
+ const front=st==='windowed'||st==='cantilever'?zf+(st==='cantilever'?7:5):zf,back=st==='open'||st==='deep'||st==='dock'?zf-(st==='deep'?12:st==='dock'?9:8):zf-(st==='windowed'||st==='cantilever'?8:10);
+ const d0=back+.8,d1=front-1;return{zf,hw,front,back,d0,d1,sx:cx-hw/2+3.2,a0:d0+3,a1:Math.min(d1,zf-1)}}
+function hubWell(cx,f,y0,n,sec){const D=hubDims(cx,f,sec);well(D.sx-.9,D.sx+.9,Math.min(D.a0,D.a1),Math.max(D.a0,D.a1),sec.sd?y0-H:y0,y0+(sec.su?n:n-1)*H)}
 function hubBand(cx,f,y0,n,sec,r){
  const st=sec.style,zf=f.d/2,hw=Math.min(f.w*.6,24),h=n*H,G=M('hubc',{color:'#857f74'}),c=colors(),RM=M('room'+S.who,{color:c.rooms}),DT=M('det'+S.who,{color:c.detail});
  const geo=l=>U('Hub ('+lab(STYLES.hub,st)+'): '+l,'geometry',5,0,{sec:sec.id}),rm=l=>U('Room builder: '+l+' (hub program)','rooms',6,3,{sec:sec.id}),dt=l=>U(l,'detail',7,3,{sec:sec.id});
- let front=zf,back=zf-10;
- if(st==='open'||st==='deep'||st==='dock'){const rr=st==='deep'?12:st==='dock'?9:8;back=zf-rr;front=zf;
+ const{front,back,d0,d1,sx,a0,a1}=hubDims(cx,f,sec);
+ if(st==='open'||st==='deep'||st==='dock'){const rr=zf-back;
   bx(hw,h,T,cx,y0,zf-rr,wallMat(S.facade,hw/S.bay,n),geo('back wall of the recess'));
   [-1,1].forEach(o=>bx(T,h,rr,cx+o*hw/2,y0,zf-rr/2,wallMat(S.facade,rr/S.bay,n),geo('side wall of the recess')));
-  bx(hw,.5,rr,cx,y0,zf-rr/2,G,geo('floor of the band'));bx(hw,.5,rr,cx,y0+h-.5,zf-rr/2,G,geo('ceiling of the band'));
-  if(st==='deep')bx(hw,.5,4,cx,y0,zf+2,G,geo('mouth deck'));
- }else if(st==='windowed'||st==='cantilever'){const p=st==='cantilever'?7:5;front=zf+p;back=zf-8;
+  floorRect(hw,.5,rr,cx,y0,zf-rr/2,G,geo('floor of the band'));floorRect(hw,.5,rr,cx,y0+h-.5,zf-rr/2,G,geo('ceiling of the band'));
+  if(st==='deep')floorRect(hw,.5,4,cx,y0,zf+2,G,geo('mouth deck'));
+ }else if(st==='windowed'||st==='cantilever'){const p=front-zf;
   bx(hw,h,T,cx,y0,zf+p,wallMat(st==='windowed'?'grid':'bays',hw/(st==='windowed'?1.5:S.bay),n),geo(st==='windowed'?'glazed front (steel grid)':'front with tall bays'));
   [-1,1].forEach(o=>bx(T,h,p,cx+o*hw/2,y0,zf+p/2,wallMat(st==='windowed'?'grid':S.facade,p/1.5,n),geo('side wall')));
-  bx(hw,.6,p,cx,y0+h-.6,zf+p/2,G,geo('roof'));bx(hw,1,.3,cx,y0+h,zf+p,G,geo('parapet'));bx(hw,.6,p,cx,y0,zf+p/2,G,geo('floor'));
+  floorRect(hw,.6,p,cx,y0+h-.6,zf+p/2,G,geo('roof'));bx(hw,1,.3,cx,y0+h,zf+p,G,geo('parapet'));floorRect(hw,.6,p,cx,y0,zf+p/2,G,geo('floor'));
   if(st==='cantilever')for(let k=1;k<=3;k++)bx(hw-k*2,.45,3+k,cx,y0-k*H,zf+(3+k)/2,G,U('Hub (cantilever): stacked ledge','geometry',5,0,{sec}));
- }else{bx(hw,h,T,cx,y0,zf-T/2,wallMat('bays',hw/S.bay,n),geo('flush front with tall bays'));front=zf}
+ }else{bx(hw,h,T,cx,y0,zf-T/2,wallMat('bays',hw/S.bay,n),geo('flush front with tall bays'))}
  if(st==='dock'){bx(f.w+.4,1.6,f.d+.4,cx,y0,0,M('tide',{color:'#3c3a35'}),geo('tide line'));
   bx(.5,.5,.5,cx,y0+3.4,zf-8.4,M('lamp',{color:'#f3d9a0',emissive:'#f3c070',emissiveIntensity:1}),dt('Lamp left burning over the door'));
   const L=new THREE.PointLight('#ffcf8a',1.4,26);L.position.set(cx,y0+3.2,zf-7.8);L.userData=dt('lamp light');root.add(L);made.push(L)}
  else bx(hw*.6,.4,3,cx,y0-.4,front+1.5,G,geo('landing ledge'));
  /* inside, by the room builder */
- const d0=back+.8,d1=front-1;
- for(let k=1;k<n;k++){const y=y0+k*H;bx(hw-1.2,.3,2.6,cx,y,d0+1.3,RM,rm('gallery'));[-1,1].forEach(o=>bx(2.4,.3,Math.max(1,d1-d0-2.6),cx+o*(hw/2-1.8),y,(d0+2.6+d1)/2,RM,rm('side gallery')));
+ for(let k=1;k<n;k++){const y=y0+k*H;floorRect(hw-1.2,.3,2.6,cx,y,d0+1.3,RM,rm('gallery'));[-1,1].forEach(o=>floorRect(2.4,.3,Math.max(1,d1-d0-2.6),cx+o*(hw/2-1.8),y,(d0+2.6+d1)/2,RM,rm('side gallery')));
   bx(hw-1.2,1,.08,cx,y+.3,d0+2.6,DT,dt('Gallery rail'))}
- const sx=cx-hw/2+3.2;for(let k=0;k<n;k++){const a=k%2?d1-1:d0+3,b=k%2?d0+3:d1-1;flight(sx,y0+k*H,a,b,1.6,H,RM,rm('main stair flight'))}
- SPOS[sec.id]={x:sx,z:(d0+d1)/2};const SM=M('sstair',{color:'#d9b45c'});
- if(sec.su){const a=n%2?d1-1:d0+3,b=n%2?d0+3:d1-1;flight(sx,y0+n*H,a,b,1.6,H,SM,U('Hub stair carries on up into the next section: a section stair (graph edge), not the core','rooms',6,5,{sec:sec.id}))}
- if(sec.sd)flight(sx,y0-H,d1-1,d0+3,1.6,H,SM,U('Hub stair carries on down into the section below: a section stair (graph edge)','rooms',6,5,{sec:sec.id}))
+ for(let k=0;k<n-1;k++){const a=k%2?a1:a0,b=k%2?a0:a1;flight(sx,y0+k*H,a,b,1.6,H,RM,rm('main stair flight'))}
+ SPOS[sec.id]={x:sx,z:(a0+a1)/2};const SM=M('sstair',{color:'#d9b45c'});
+ if(sec.su){const k=n-1,a=k%2?a1:a0,b=k%2?a0:a1;flight(sx,y0+k*H,a,b,1.6,H,SM,U('Hub stair carries on up into the next section: a section stair (graph edge), not the core','rooms',6,5,{sec:sec.id}))}
+ if(sec.sd)flight(sx,y0-H,a1,a0,1.6,H,SM,U('Hub stair carries on down into the section below: a section stair (graph edge)','rooms',6,5,{sec:sec.id}))
 }
 
+/* an open space's own stair: a switchback in one corner (a mixed space has it in its open half) */
+function openWell(cx,f,y0,n,sec){if(sec.style==='mixed'){openWell(cx-f.w/4,{w:f.w/2,d:f.d},y0,n,Object.assign({},sec,{style:'grid'}));return}
+ const sx=cx+f.w/2-4.5,z0=-f.d/2+3.5;well(sx-1.3,sx+1.3,z0,z0+7,sec.sd?y0-H:y0,y0+(sec.su?n:n-1)*H)}
 function openBand(cx,f,y0,n,sec,r){
  if(sec.style==='mixed'){const a={w:f.w/2,d:f.d},b={w:f.w/2,d:f.d};const s2=Object.assign({},sec,{style:'grid'});openBand(cx-f.w/4,a,y0,n,s2,r);walls(cx+f.w/4,b,y0,n,S.facade,'Open area + rooms: the rooms part\'s wall',null,sec.id);roomsInside(cx+f.w/4,b,y0,n,'offices',sec.id,r,false);return}
  const st=sec.style,c=colors(),G=M('exposed',{color:'#b3ab9b'}),DT=M('det'+S.who,{color:c.detail}),h=n*H;
@@ -394,7 +426,7 @@ function openBand(cx,f,y0,n,sec,r){
   [-1,1].forEach(side=>{const x=cx+side*(f.w/2-.7),L=Math.hypot(f.d-2*cw,h-4.6),ang=Math.atan2(h-4.6,f.d-2*cw);[1,-1].forEach(sg=>{const m=bx(.9,.9,L,x,y0+h/2-.45,0,G,geo('cross brace'));m.rotation.x=sg*ang})});
  }else{
   const every=st==='double'?2:1;
-  for(let k=every;k<n;k+=every)slab(cx,f,y0+k*H,'','geometry',5,0,sec.id,G).userData.label=name+': floor plate, open on every side';
+  for(let k=every;k<n;k+=every)slab(cx,f,y0+k*H,name+': floor plate, open on every side (its stairwell left open)','geometry',5,0,sec.id,G);
   const sp=st==='plate'?f.w/2:8,cs=st==='plate'?1.8:1.3;
   for(let x=-f.w/2+cs/2;x<=f.w/2-cs/2+.01;x+=Math.max(sp,(f.w-cs)/Math.round((f.w-cs)/sp)))for(let z=-f.d/2+cs/2;z<=f.d/2-cs/2+.01;z+=Math.max(8,(f.d-cs)/Math.round((f.d-cs)/8))){const edge=Math.abs(x)>f.w/2-cs-.1||Math.abs(z)>f.d/2-cs-.1;if(st==='plate'&&!edge)continue;bx(cs,h,cs,cx+x,y0,z,G,geo('exposed column'))}
   beam(y0+h-1.2,1.2);
@@ -404,8 +436,8 @@ function openBand(cx,f,y0,n,sec,r){
  /* its own stair: a switchback in one corner, through every storey (built near you, like any stair) */
  {const SM=M('sstair',{color:'#d9b45c'}),RM2=M('room'+S.who,{color:c.rooms}),sx=cx+f.w/2-4.5,z0=-f.d/2+3.5,z1=z0+7;SPOS[sec.id]={x:sx,z:(z0+z1)/2};
   const ud=l=>U(name+': '+l,'rooms',6,5,{sec:sec.id});
-  for(let k=0;k<n;k++){flight(sx,y0+k*H,k%2?z1:z0,k%2?z0:z1,1.8,H,RM2,ud('stair flight'));bx(2.6,.3,2.2,sx,y0+(k+1)*H-.3,k%2?z0-1:z1+1,RM2,ud('landing'))}
-  if(sec.su)flight(sx,y0+n*H,n%2?z1:z0,n%2?z0:z1,1.8,H,SM,U(name+': its stair carries on up into the next section (a section stair, graph edge)','rooms',6,5,{sec:sec.id}));
+  for(let k=0;k<n-1;k++){flight(sx,y0+k*H,k%2?z1:z0,k%2?z0:z1,1.8,H,RM2,ud('stair flight'));bx(2.6,.3,2.2,sx,y0+(k+1)*H-.3,k%2?z0-1:z1+1,RM2,ud('landing'))}
+  if(sec.su)flight(sx,y0+(n-1)*H,(n-1)%2?z1:z0,(n-1)%2?z0:z1,1.8,H,SM,U(name+': its stair carries on up into the next section (a section stair, graph edge)','rooms',6,5,{sec:sec.id}));
   if(sec.sd)flight(sx,y0-H,z1,z0,1.8,H,SM,U(name+': its stair carries on down into the section below (a section stair, graph edge)','rooms',6,5,{sec:sec.id}))}
  /* the fly-through: a path straight through the gap, front to back */
  const yy=y0+h*.5,len=f.d+70;
@@ -413,18 +445,34 @@ function openBand(cx,f,y0,n,sec,r){
  [1,-1].forEach(dz=>{const cone=add(new THREE.ConeGeometry(1.6,4,12),fly.material,fly.userData,cx,yy,dz*(len/2+2));cone.rotation.x=dz*Math.PI/2});
 }
 
+const CDIM={stairs:[6,6],elevator:[3.6,3.6],ladder:[2.4,2.4]};
+/* the storeys a core is drawn on: all its storeys but those a section takes over with its own route */
+function coreRuns(c){const bad=overlaps(),own=k=>(S.type!=='cluster'||!c.t)&&S.secs.find(x=>x.own&&!bad.has(x.id)&&k>=x.s0&&k<x.s1);
+ const runs=[];let s=c.s0;while(s<c.s1){const o=own(s);let e=s+1;while(e<c.s1&&own(e)===o)e++;if(!o)runs.push([s,e]);s=e}return runs}
+/* the roof over a core's spot: the podium's roof for a core in the podium outside the tower, else its tower's */
+function coreRoof(c){const pod=S.towers.podium,tw=S.towers[S.type==='cluster'?c.t:0];
+ return pod&&c.s1<=pod.s1&&Math.abs(c.x-tw.x)>tw.vols[0].w/2?pod.s1:tw.top}
+/* its void, inside the shaft walls: a stair keeps a floor landing at the door (front, -z) and opens the rest */
+function coreWells(c){const[w,d]=CDIM[c.form],ix=w/2-T,iz=d/2-T;coreRuns(c).forEach(([s,e])=>well(c.x-ix,c.x+ix,c.form==='stairs'?c.z-1.2:c.z-iz,c.z+iz,s*H,e*H))}
 function coreBuild(c,ci){
- const dims={stairs:[6,6],elevator:[3.6,3.6],ladder:[2.4,2.4]}[c.form],[w,d]=dims,nm='Core '+(ci+1)+' ('+lab(CORE,c.form)+')';
+ const[w,d]=CDIM[c.form],nm='Core '+(ci+1)+' ('+lab(CORE,c.form)+')';
  bx(w,(c.s1-c.s0)*H,d,c.x,c.s0*H,c.z,M('plancore',{color:'#cbc1ab',transparent:true,opacity:.35,depthWrite:false}),U(nm+': placed by the plan','plan',3,0,{maxStep:4}));
- const bad=overlaps(),own=s=>(S.type!=='cluster'||!c.t)&&S.secs.find(x=>x.own&&!bad.has(x.id)&&s>=x.s0&&s<x.s1);
  const G=M('core',{color:'#5d5951'}),RM=M('room'+S.who,{color:colors().rooms}),rd=l=>U('Room builder: '+nm+' '+l,'rooms',6,5);
- let s=c.s0;while(s<c.s1){const o=own(s);let e=s+1;while(e<c.s1&&own(e)===o)e++;
-  if(!o){const y0=s*H,h=(e-s)*H,ud=U(nm+': shaft','geometry',5,0);
-   bx(w,h,T,c.x,y0,c.z-d/2+T/2,G,ud);bx(w,h,T,c.x,y0,c.z+d/2-T/2,G,ud);bx(T,h,d-2*T,c.x-w/2+T/2,y0,c.z,G,ud);bx(T,h,d-2*T,c.x+w/2-T/2,y0,c.z,G,ud);
-   if(c.form==='stairs')for(let k=s;k<e;k++){flight(c.x-1.2,k*H,c.z-1.8,c.z+1.8,1.6,H/2,RM,rd('stair flight'));flight(c.x+1.2,k*H+H/2,c.z+1.8,c.z-1.8,1.6,H/2,RM,rd('stair flight'))}
-   if(c.form==='elevator'){bx(2.8,2.6,2.8,c.x,y0+h*.4,c.z,RM,rd('lift car'));bx(.1,h,.1,c.x,y0,c.z,RM,rd('cable'))}
-   if(c.form==='ladder'){bx(.1,h,.1,c.x-.4,y0,c.z,RM,rd('ladder rail'));bx(.1,h,.1,c.x+.4,y0,c.z,RM,rd('ladder rail'));for(let y=y0+.5;y<y0+h;y+=1)bx(.8,.06,.06,c.x,y,c.z,RM,rd('rung'))}}
-  s=e}
+ const ix=w-2*T,zf=c.z-d/2+T/2,dw=Math.min(1.4,ix-.4),dh=2.4,side=(w-dw)/2;
+ /* back and side walls whole; the front wall has a door on every storey (the core lands on each one) */
+ const shell=(y0,n,ud,dud)=>{const h=n*H;bx(w,h,T,c.x,y0,c.z+d/2-T/2,G,ud);bx(T,h,d-2*T,c.x-w/2+T/2,y0,c.z,G,ud);bx(T,h,d-2*T,c.x+w/2-T/2,y0,c.z,G,ud);
+  for(let k=0;k<n;k++){const y=y0+k*H;bx(side,H,T,c.x-w/2+side/2,y,zf,G,ud);bx(side,H,T,c.x+w/2-side/2,y,zf,G,ud);bx(dw,H-dh,T,c.x,y+dh,zf,G,dud)}};
+ coreRuns(c).forEach(([s,e])=>{const y0=s*H,h=(e-s)*H;
+  shell(y0,e-s,U(nm+': shaft','geometry',5,0),U(nm+': door onto the storey. The core lands here, and the floor outside meets it','geometry',5,0));
+  /* the landing at the door on every storey it reaches, the top one included */
+  for(let k=s;k<=e;k++)bx(ix,.3,c.form==='stairs'?1.2:.6,c.x,k*H,c.form==='stairs'?c.z-1.8:zf+T/2+.3,RM,rd('landing at the door'));
+  if(c.form==='stairs')for(let k=s;k<e;k++){flight(c.x-1.2,k*H,c.z-1.2,c.z+1.2,1.6,H/2,RM,rd('stair flight'));
+   bx(ix,.3,d/2-T-1.2,c.x,k*H+H/2-.3,c.z+(1.2+d/2-T)/2,RM,rd('half landing'));flight(c.x+1.2,k*H+H/2,c.z+1.2,c.z-1.2,1.6,H/2,RM,rd('stair flight'))}
+  if(c.form==='elevator'){bx(2.8,2.6,2.8,c.x,y0+h*.4,c.z,RM,rd('lift car'));bx(.1,h,.1,c.x,y0,c.z,RM,rd('cable'))}
+  if(c.form==='ladder'){bx(.1,h,.1,c.x-.4,y0,c.z,RM,rd('ladder rail'));bx(.1,h,.1,c.x+.4,y0,c.z,RM,rd('ladder rail'));for(let y=y0+.5;y<y0+h;y+=1)bx(.8,.06,.06,c.x,y,c.z,RM,rd('rung'))}
+  /* at the roof: a one-storey stair house over the top landing, its door onto the roof; nothing climbs on */
+  if(e===c.s1&&c.s1>=coreRoof(c)){const hu=U(nm+': stair house on the roof. The cover over the core\'s top landing; the core ends here','geometry',5,0);
+   shell(e*H,1,hu,U(nm+': roof door, out of the stair house','geometry',5,0));bx(w,.4,d,c.x,e*H+H,c.z,G,hu)}});
 }
 
 let TAGS=[];
@@ -535,7 +583,8 @@ function graphUI(){
  G.paths.forEach((p,i)=>{const x=document.createElement('button');x.className='btn'+(i===S.pathI?' on':'');x.textContent=(i===0&&G.core?'Core path':'Path '+(i+1))+' ('+(p.length)+' steps)';x.addEventListener('click',()=>{S.pathI=i;build()});b.append(x)});
  const lostN=G.lost.length,secN=G.nodes.filter(n=>n.sec||n.kind==='floors').length;
  const tierTxt=G.tiers.map(t=>'storeys '+t.s0+'–'+t.s1+' ('+t.w+' m wide): '+t.have+' of '+t.need+' core way'+(t.need>1?'s':'')+(t.have>=t.need?' ✓':' ✕')).join('; ');
- $('#graphcheck').textContent=(G.core?'The core path runs from the roof to the ground. ':'NO core path from the roof to the ground: the plan must fix this. ')+(G.paths.length?G.total+(G.total>=40?'+':'')+' path'+(G.total===1?'':'s')+' from the roof to the ground. ':'No path from the roof to the ground. ')+(lostN?lostN+' place'+(lostN>1?'s':'')+' not reachable: '+G.lost.map(n=>n.name).join('; ')+'. ':'All '+secN+' sections and runs of real floors reachable. ')+(G.crit.length?G.crit.length+' critical link'+(G.crit.length>1?'s':'')+' (lose one and the roof is cut off): '+G.crit.map(k=>G.edges[k].label).filter((v,i,a)=>a.indexOf(v)===i).join(', ')+'.':'No critical links: there is always another way down.')+' Separate core ways by plate width (one under 40 m, two from 40 m, three from 60 m): '+tierTxt+'.';
+ const sb=S.stairBad||[];
+ $('#graphcheck').textContent=(sb.length?'✕ A floor is laid across a stair: '+sb.join('; ')+'. ':'✓ No floor crosses a stair, ladder or lift: every stairwell is open and meets each floor at a landing. ')+(G.core?'The core path runs from the roof to the ground. ':'NO core path from the roof to the ground: the plan must fix this. ')+(G.paths.length?G.total+(G.total>=40?'+':'')+' path'+(G.total===1?'':'s')+' from the roof to the ground. ':'No path from the roof to the ground. ')+(lostN?lostN+' place'+(lostN>1?'s':'')+' not reachable: '+G.lost.map(n=>n.name).join('; ')+'. ':'All '+secN+' sections and runs of real floors reachable. ')+(G.crit.length?G.crit.length+' critical link'+(G.crit.length>1?'s':'')+' (lose one and the roof is cut off): '+G.crit.map(k=>G.edges[k].label).filter((v,i,a)=>a.indexOf(v)===i).join(', ')+'.':'No critical links: there is always another way down.')+' Separate core ways by plate width (one under 40 m, two from 40 m, three from 60 m): '+tierTxt+'.';
  /* the diagram: nodes stacked by height, one column per tower */
  const ns=G.nodes.filter(n=>n.kind!=='city'&&n.kind!=='nb'),rowH=34,W0=250;const order=[...ns].sort((a,c)=>{const ya=a.kind==='roof'?a.top+1:a.kind==='ground'?-1:a.s0,yc=c.kind==='roof'?c.top+1:c.kind==='ground'?-1:c.s0;return yc-ya});
  const colOf=n=>n.kind==='liminal'?(S.towers.length>1?2:1):(n.col===1||(n.kind==='roof'&&n.tw===S.towers[1]))?1:0;const ncol=Math.max(...ns.map(colOf))+1;
@@ -562,9 +611,10 @@ function clearAll(){
  for(const m of made){if(m.parent)m.parent.remove(m);if(m.geometry)m.geometry.dispose();if(m.material&&m.material.map)m.material.dispose()}
  made=[];for(const k in mats){if(/room|det|lim/.test(k)){mats[k].dispose();delete mats[k]}}
  clip.length=0;if(S.cut&&!CITY.on)clip.push(cutPlane);for(const k in mats)mats[k].needsUpdate=true}
-function build(){if(CITY.on){buildCity();return}clearAll();drawB();drawGraph();applyVis();status()}
+function build(){if(CITY.on){buildCity();return}clearAll();drawB();S.stairBad=stairCheck(0);drawGraph();applyVis();status()}
 function drawB(){
  const r=rng(S.seed+11),bad=overlaps();
+ WELLS=[];S.cores.forEach(coreWells); /* every stairwell is known before the first floor is drawn */
  scene.fog.near=700;ground.material.color.set(S.sea?'#1f2c33':'#24221e');ground.material.roughness=S.sea?.35:1;ground.position.y=S.sea?-.6:-.05;
  const plan=M('plan',{color:'#b5ae9f',transparent:true,opacity:.5,depthWrite:false});
  const pod=S.towers.podium;
@@ -574,13 +624,18 @@ function drawB(){
  /* sections, per tower and volume */
  const secAt=s=>S.secs.find(x=>!bad.has(x.id)&&s>=x.s0&&s<x.s1);
  const towersAll=pod?[{x:0,top:pod.s1,vols:[{s0:0,s1:pod.s1,w:pod.w,d:pod.d}],podium:true},...S.towers]:S.towers;
- towersAll.forEach((tw,ti)=>{
-  const isMain=pod?ti===1:ti===0;
-  let s=tw.vols[0].s0;const end=tw.top;
+ const BANDS=[];towersAll.forEach((tw,ti)=>{const isMain=pod?ti===1:ti===0;let s=tw.vols[0].s0;const end=tw.top;
   while(s<end){const v=volAt(tw,s);if(!v){s++;continue}const sec=secAt(s);let e=s+1;
-   while(e<Math.min(end,v.s1)&&secAt(e)===sec)e++;
-   const n=e-s,y0=s*H,id=sec?sec.id:0,col=sec?SECT[sec.type].col:'#b07a72';let cx=tw.x,f=v;
+   while(e<Math.min(end,v.s1)&&secAt(e)===sec)e++;let cx=tw.x,f=v;
    if(sec&&sec.pro&&sec.pro!=='none'&&!tw.podium){f={w:v.w+sec.amt,d:v.d};cx=tw.x+(sec.pro==='left'?-1:1)*sec.amt/2}
+   BANDS.push({tw,ti,isMain,s,e,sec,cx,f});s=e}});
+ /* every section stair's void is known before the first floor is drawn: a stair that comes down from the band above
+    passes through floors of the band below, which is drawn first */
+ BANDS.forEach(b=>{if(!b.sec)return;const n=b.e-b.s,y0=b.s*H;if(b.sec.type==='open')openWell(b.cx,b.f,y0,n,b.sec);
+  if(b.sec.type==='hub'&&(b.isMain||b.tw.podium)&&b.s===b.sec.s0)hubWell(b.cx,b.f,y0,n,b.sec)});
+ towersAll.forEach((tw,ti)=>{
+  BANDS.filter(b=>b.ti===ti).forEach(({isMain,s,e,sec,cx,f})=>{
+   const n=e-s,y0=s*H,id=sec?sec.id:0,col=sec?SECT[sec.type].col:'#b07a72';
    bx(f.w+1.2,n*H-.3,f.d+1.2,cx,y0+.15,0,MB('mk'+(sec?sec.type:'none'),col),U(sec?SECT[sec.type].name+' section, storeys '+sec.s0+'–'+(sec.s1-1)+(sec.pro&&sec.pro!=='none'?', sticks out '+sec.pro:''):'Real floors, storeys '+s+'–'+(e-1),'plan',4,0,{maxStep:4,sec:id}));
    let type=sec?sec.type:'none';
    const hubHere=type==='hub'&&(isMain||tw.podium)&&s===sec.s0;
@@ -602,7 +657,7 @@ function drawB(){
     if(sec&&s===sec.s0){const nm=sec.type==='open'?'Open space: fly-through ('+lab(STYLES.open,sec.style).toLowerCase()+')':sec.type==='hub'?'Hub: '+lab(STYLES.hub,sec.style).toLowerCase():sec.type==='rooms'?'Rooms block: '+lab(STYLES.rooms,sec.style).toLowerCase():'Liminal';tag(nm,SECT[sec.type].col,cx,ly,f,id)}
     else if(!sec&&n>=2)tag('Real floors',"#b07a72",cx,ly,f,0)}
    if(sec&&sec.ext&&sec.ext!=='none')extrude(cx,f,y0,n,sec.ext,id,r,hubHere?Math.min(f.w*.6,24)/2+1:0);
-   s=e}
+  });
   slab(tw.x,volAt(tw,tw.top-1),tw.top*H-.4,'Roof slab (envelope)','geometry',5,0,0);
  });
  /* cluster decks between towers at open spaces */
@@ -616,8 +671,8 @@ function drawB(){
   bx(3,.3,3,cx,x.s0*H+.1,(x.style==='dock'?v.d/2+3:z0),M('dockmk',{color:'#c99a52',noclip:true}),U('Dock: where a walkway meets the building (plan)','plan',2,0,{maxStep:4}))});
  /* cores */
  S.cores.forEach(coreBuild);
- S.cores.forEach(u=>{if(u.stack===undefined)return;const lo=S.cores.find(c=>c!==u&&c.s0<=u.s0&&c.s1>u.s0);if(!lo)return;const y=u.s0*H+.45,dx=u.x-lo.x,dz=u.z-lo.z,L=Math.hypot(dx,dz);
-  const m=bx(2.2,.25,L,(u.x+lo.x)/2,y,(u.z+lo.z)/2,M('xfer',{color:'#e8b070'}),U('Transfer storey '+u.s0+': the lower core ends and the upper core starts here; walk across to keep going up','rooms',6,5));m.rotation.y=Math.atan2(dx,dz);
+ S.cores.forEach(u=>{if(u.stack===undefined)return;const lo=S.cores.find(c=>c!==u&&c.s0<=u.s0&&c.s1>u.s0);if(!lo)return;const y=u.s0*H+.45,dz0=c=>c.z-CDIM[c.form][1]/2-1.2,dx=u.x-lo.x,dz=dz0(u)-dz0(lo),L=Math.hypot(dx,dz);
+  const m=bx(2.2,.25,L,(u.x+lo.x)/2,y,(dz0(u)+dz0(lo))/2,M('xfer',{color:'#e8b070'}),U('Transfer storey '+u.s0+': the lower core ends and the upper core starts here; walk across, door to door, to keep going up','rooms',6,5));m.rotation.y=Math.atan2(dx,dz);
   bx(Math.max(Math.abs(dx),6)+8,.3,Math.max(Math.abs(dz),6)+8,(u.x+lo.x)/2,u.s0*H-.3,(u.z+lo.z)/2,M('xferplan',{color:'#e8b070',transparent:true,opacity:.35,depthWrite:false}),U('Transfer storey (the plan): both cores land here','plan',3,0,{maxStep:4}))});
  /* liminal loop */
  const lim=S.secs.find(x=>x.type==='liminal'&&!bad.has(x.id)),c0=S.cores[0];
@@ -789,7 +844,7 @@ const GAL=[
  ['Open space','No walls: exposed columns, beams and plates, and a real gap you can see and fly through from any distance. All building geometry; the pale line on the building marks the fly-through.',STYLES.open.map(([k,n])=>({k,n,d:{megaframe:'Four megacolumns, deep beams and cross braces; hollow, the widest fly-through.',grid:'Exposed columns on an 8 m grid, plates each storey.',plate:'Only perimeter columns: wide open plates.',double:'Plates every second storey.',mixed:'Half open area, half rooms behind a wall.'}[k],go:()=>applyStyle('open',k)}))],
  ['Real rooms programs','Facade from far; one room builder makes the rooms near you.',STYLES.rooms.map(([k,n])=>({k,n,d:{offices:'A corridor with offices both sides.',halls:'Three-storey halls.',warren:'Small rooms, dense and uneven.',mezz:'Half floors over double-height rooms.'}[k],go:()=>applyStyle('rooms',k)}))],
  ['Liminal entries','A section of liminal floors, reached through a core: keep climbing and you are there.',STYLES.liminal.map(([k,n])=>({k,n,d:{stair:'The stair loops through a portal.',ladder:'The ladder loops through a portal.'}[k],go:()=>applyStyle('liminal',k)}))],
- ['Core forms','Placed once by the plan. Shaft is building geometry; stairs, lift or ladder are built near you. A core need not run the full height: cores can be stacked, meeting on a transfer storey, so you can still walk from the roof to the ground through every section.',CORE.map(([k,n])=>({k:'c_'+k,n,d:{stairs:'Flights and landings in a 6 m shaft.',elevator:'A lift car in a 3.6 m shaft.',ladder:'Ladders in a narrow shaft.'}[k],go:()=>{S.cores[0].form=k;build();coreUI();save();focus()}}))]];
+ ['Core forms','Placed once by the plan. Shaft is building geometry; stairs, lift or ladder are built near you. A core need not run the full height: cores can be stacked, meeting on a transfer storey, so you can still walk from the roof to the ground through every section.',CORE.map(([k,n])=>({k:'c_'+k,n,d:{stairs:'Flights and half landings in a 6 m shaft, with a door and a landing on every storey. Every floor it passes keeps its stairwell open, and where it reaches the roof a one-storey stair house covers the top landing.',elevator:'A lift car in a 3.6 m shaft, with a door on every storey; every floor it passes stays open over the shaft.',ladder:'Ladders in a narrow shaft, with a door on every storey; every floor it passes stays open over the shaft.'}[k],go:()=>{S.cores[0].form=k;build();coreUI();save();focus()}}))]];
 function focus(){document.querySelector('.view').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})}
 function applyStyle(type,k){let x=S.secs.find(y=>y.id===S.sel&&y.type===type)||S.secs.find(y=>y.type===type);
  if(k==='dock'&&!S.sea){load(S.type,S.seed,true);focus();return}
