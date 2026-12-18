@@ -58,6 +58,7 @@ select{background:#141310;border:1px solid var(--line);border-radius:4px;padding
 .sec.bad{border-color:#b8452a}
 .sec .sw{width:14px;border-radius:3px}
 .sec .f{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.opath{border:1px solid var(--line);border-left:5px solid;border-radius:6px;padding:6px;display:grid;gap:4px}.opath select{max-width:150px}.opath .x{margin-left:auto;background:none;border:0;color:var(--mute);cursor:pointer;font-size:22px;min-width:40px;min-height:40px}
 .sec .x{margin-left:auto;background:none;border:0;color:var(--mute);cursor:pointer;font-size:22px;min-width:40px;min-height:40px}
 .small{font-size:13px;color:var(--mute)}
 .band{padding:30px max(4vw,16px)}
@@ -124,6 +125,10 @@ select{background:#141310;border:1px solid var(--line);border-radius:4px;padding
   <div>
     <h3>Cores</h3>
     <div id="cores" style="display:grid;gap:6px"></div>
+    <h3 style="margin-top:14px">Outside paths</h3>
+    <p class="small">Stairs, ladders and catwalks on the outside of the building, between hubs or any two places. Some stop short on purpose: then you have to find a way through the building.</p>
+    <div id="opaths" style="display:grid;gap:6px"></div>
+    <button class="btn" id="addpath" style="margin-top:6px">Add outside path</button>
     <p class="small" style="margin-top:6px">One or more, placed once and read by everyone. Each lands on every section it passes.</p>
   </div>
 </aside>
@@ -171,6 +176,7 @@ const EXT=[['none','No extrusion'],['balconies','Balconies'],['pods','Pods'],['f
 const WAYS=[[60,3],[40,2]];const waysFor=w=>{for(const[m,k]of WAYS)if(w>=m)return k;return 1};
 function plateAt(towers,ti,k){const pod=towers.podium;if(pod&&k<pod.s1)return{w:pod.w,d:pod.d,pod:true};const tw=towers[ti];return tw.vols.find(v=>k>=v.s0&&k<v.s1)}
 function crossAt(cores,ti,k,pod){return cores.filter(c=>(!pod||c.t===ti||k<pod.s1)&&c.s0<=k&&c.s1>k+1).length}
+const OPK=[['stairs','Outside stair'],['ladder','Ladder'],['catwalk','Catwalk ramps']],OPF=[['left','Left face'],['right','Right face'],['back','Back face']];
 const PRO=[['none','Inside the outline'],['left','Sticks out left'],['right','Sticks out right']];
 const CORE=[['stairs','Stair shaft'],['elevator','Elevator shaft'],['ladder','Ladders']];
 const BT={
@@ -216,10 +222,13 @@ function generate(type,seed,sea){
  if(!secs.some(x=>x.type==='open')){const c=secs.filter(x=>x.type==='rooms'&&x.s1-x.s0>=3).sort((a,b)=>Math.abs((a.s0+a.s1)/2-N*.45)-Math.abs((b.s0+b.s1)/2-N*.45))[0];if(c){c.type='open';c.style=pick(R.os);c.ext='none';c.pro='none'}}
  /* section stairs: a hub's or open space's own stair can carry on into the section above or below (a graph edge) */
  secs.forEach(x=>{if(x.type==='hub'&&x.style!=='dock'){x.su=r()<.65;x.sd=r()<.35;x.own=r()<.6}if(x.type==='open'){x.su=r()<.75;x.sd=r()<.5;x.own=r()<.4}});
- /* outside facade paths between sections (stairs or ladders on the face); about half are dead ends (12-14) */
- const paths=[],hs=secs.filter(x=>x.type==='hub'||x.type==='open').sort((a,b)=>a.s0-b.s0);
- if(hs.length>=2&&r()<.85)paths.push({from:hs[0].id,to:hs[1].id,kind:pick(['stairs','ladder']),dead:r()<.45});
- else if(hs.length){const a=hs[0],b=secs.find(x=>x.s0>a.s1+1&&x.type!=='liminal'&&x.id!==a.id);if(b&&r()<.75)paths.push({from:a.id,to:b.id,kind:'ladder',dead:r()<.4})}
+ /* outside paths: between hubs first, then in general (any section, the roof); about half of hub-to-hub ones stop short (12-14) */
+ const paths=[],ok=secs.filter(x=>x.type!=='liminal').sort((a,b)=>a.s0-b.s0),hs=ok.filter(x=>x.type==='hub'),faces=['left','right','back'];let fi=0;
+ const addP=(f,t,kind,dead)=>{if(f!==t)paths.push({from:f,to:t,kind,dead,face:faces[fi++%3]})};
+ if(hs.length>=2)addP(hs[0].id,hs[1].id,pick(['stairs','ladder','catwalk']),r()<.5);
+ if(hs.length){const a=hs[hs.length-1],b=ok.find(x=>x.s0>a.s1+1&&x.type!=='hub');if(b&&r()<.75)addP(a.id,b.id,pick(['stairs','ladder','catwalk']),r()<.3)}
+ const o=ok.find(x=>x.type==='open');if(o&&r()<.6){const b=ok.find(x=>x.s0>o.s1+1&&x.id!==o.id);if(b)addP(o.id,b.id,pick(['ladder','stairs']),r()<.3)}
+ if(r()<.4&&ok.length)addP(ok[ok.length-1].id,'roof','ladder',false);
  const rs=pick(R.rs);const nc=ri(R.cores[0],R.cores[1]),cores=[];
  for(let i=0;i<nc;i++){const tw=type==='cluster'?towers[i%2]:towers[0];const v=tw.vols[tw.vols.length-1];
   const xs=[-.22,.24,0][i]*Math.min(v.w,W),zs=[-.2,-.14,.12][i]*Math.min(v.d,D);
@@ -446,7 +455,8 @@ function graphOf(){
  /* hubs: walkways out to the city */
  S.secs.filter(x=>x.type==='hub'&&!bad.has(x.id)).forEach(x=>{const me=runAt(0,x.s0);E(me,x.style==='dock'?ground:city,x.style==='dock'?'street':'walkway',x.style==='dock'?'Quay':'Walkway',{abil:'walk'})});
  /* outside facade paths */
- (S.paths||[]).forEach(p=>{const a=S.secs.find(x=>x.id===p.from),b=S.secs.find(x=>x.id===p.to);if(!a||!b||p.dead)return;E(runAt(0,a.s0),runAt(0,b.s0),'facade','Outside '+(p.kind==='ladder'?'ladder':'stair')+' on the facade',{abil:p.kind==='ladder'?'climb':'walk'})});
+ const endN=id=>id==='roof'?roofs[0]:id==='ground'?ground:(x=>x&&!bad.has(x.id)?runAt(0,x.s0):null)(S.secs.find(x=>x.id===id));
+ (S.paths||[]).forEach(p=>{if(p.dead)return;E(endN(p.from),endN(p.to),'facade',lab(OPK,p.kind)+' outside, on the '+lab(OPF,p.face||'left').toLowerCase(),{abil:p.kind==='ladder'?'climb':'walk'})});
  /* cluster decks */
  if(S.type==='cluster')S.secs.filter(x=>x.type==='open'&&!bad.has(x.id)&&x.s0<S.towers[1].top).forEach(x=>E(runAt(0,x.s0),runAt(1,x.s0),'deck','Deck between the towers',{abil:'walk'}));
  /* reach and paths */
@@ -597,13 +607,17 @@ function build(){
   const curve=new THREE.QuadraticBezierCurve3(from,mid,target);
   add(new THREE.TubeGeometry(curve,40,.45,8,false),M('loop',{color:'#cfd6da',transparent:true,opacity:.8,noclip:true}),U((lim.style==='ladder'?'Ladder':'Stair')+' loop portal: keep climbing and you are on the liminal floor','rooms',6,5,{sec:lim.id}),0,0,0)}
  /* outside facade paths (zigzag stairs or a ladder up the left face) */
- (S.paths||[]).forEach(pth=>{const a=S.secs.find(x=>x.id===pth.from),b=S.secs.find(x=>x.id===pth.to);if(!a||!b||bad.has(a.id)||bad.has(b.id))return;
-  const y0=a.s0*H,y1=b.s0*H,top=pth.dead?y0+(y1-y0)*.62:y1,FM=M('fpath'+(pth.dead?'d':''),{color:pth.dead?'#6d675d':'#b9895a'});
-  const ud=U('Outside '+(pth.kind==='ladder'?'ladder':'stair')+' on the facade'+(pth.dead?': a dead end (it stops at a ledge)':': joins the two sections outside'),'geometry',5,0);
-  for(let y=y0;y<top-.1;y+=H){const v=volAt(main,Math.floor(y/H))||main.vols[0],x=main.x-v.w/2-2.2;
-   if(pth.kind==='ladder'){bx(.12,Math.min(H,top-y),.12,x,y,-1.5,FM,ud);bx(.12,Math.min(H,top-y),.12,x,y,-.7,FM,ud)}
-   else{const m=flight(x,y,(Math.floor(y/H)%2?3:-3),(Math.floor(y/H)%2?-3:3),1.6,Math.min(H,top-y),FM,ud);bx(2.4,.3,2.4,x,y+Math.min(H,top-y)-.3,(Math.floor(y/H)%2?-3:3),FM,ud)}}
-  if(pth.dead)bx(3,.4,3,main.x-(volAt(main,Math.floor(top/H))||main.vols[0]).w/2-2.2,top,0,FM,ud)});
+ (S.paths||[]).forEach(pth=>{const yOf=id=>id==='roof'?main.top*H:id==='ground'?0:(x=>x&&!bad.has(x.id)?x.s0*H+.3:null)(S.secs.find(x=>x.id===id));
+  let ya=yOf(pth.from),yb=yOf(pth.to);if(ya===null||yb===null)return;const y0=Math.min(ya,yb),y1=Math.max(ya,yb),top=pth.dead?y0+(y1-y0)*.62:y1;
+  const FM=M('fpath'+(pth.dead?'d':''),{color:pth.dead?'#6d675d':'#b9895a'}),face=pth.face||'left';
+  const ud=U(lab(OPK,pth.kind)+' outside, on the '+lab(OPF,face).toLowerCase()+(pth.dead?': a dead end on purpose, it stops at a ledge':': an outside path between two places (a graph edge)'),'geometry',5,0);
+  const at=(y)=>{const v=volAt(main,Math.min(main.top-1,Math.floor(y/H)))||main.vols[0];return face==='back'?{x:main.x,z:-v.d/2-2.4,run:v.w,along:'x'}:{x:main.x+(face==='right'?1:-1)*(v.w/2+2.4),z:0,run:v.d,along:'z'}};
+  for(let y=y0,i=0;y<top-.1;y+=H,i++){const p=at(y),hh=Math.min(H,top-y),flip=i%2;
+   if(pth.kind==='ladder'){if(p.along==='z'){bx(.12,hh,.12,p.x,y,-.4,FM,ud);bx(.12,hh,.12,p.x,y,.4,FM,ud)}else{bx(.12,hh,.12,p.x-.4,y,p.z,FM,ud);bx(.12,hh,.12,p.x+.4,y,p.z,FM,ud)}for(let yy=y+.5;yy<y+hh;yy+=1)bx(p.along==='z'?.12:.9,.06,p.along==='z'?.9:.12,p.x,yy,p.z,FM,ud)}
+   else{const L=pth.kind==='catwalk'?Math.max(8,p.run*.8):6,a0=flip?L/2:-L/2,a1=-a0;
+    if(p.along==='z'){flight(p.x,y,a0,a1,1.6,hh,FM,ud);bx(2.4,.3,2.4,p.x,y+hh-.3,a1+(flip?-1.2:1.2),FM,ud)}
+    else{const m=add(new THREE.BoxGeometry(L,.25,1.6),FM,ud,p.x,y+hh/2,p.z);m.rotation.z=(flip?-1:1)*Math.atan2(hh,L);bx(2.4,.3,2.4,p.x+a1+(flip?-1.2:1.2),y+hh-.3,p.z,FM,ud)}}}
+  if(pth.dead){const p=at(top);bx(3,.4,3,p.x,top,p.z,FM,ud)}});
  /* outline of the selected section */
  const sel=S.secs.find(x=>x.id===S.sel);
  if(sel){S.towers.forEach((tw,ti)=>{if(ti&&sel.s0>=tw.top)return;const v=volAt(tw,sel.s0)||(pod&&sel.s0<pod.s1?{w:pod.w,d:pod.d}:null);if(!v)return;let cx=pod&&sel.s0<pod.s1?0:tw.x;let vw=v.w;if(sel.pro&&sel.pro!=='none'&&!(pod&&sel.s0<pod.s1)){vw+=sel.amt;cx+=(sel.pro==='left'?-1:1)*sel.amt/2}const top=Math.min(sel.s1,tw.top),h=(top-sel.s0)*H;if(h<=0)return;
@@ -658,6 +672,12 @@ function secUI(){const bad=overlaps();const el=$('#secs');el.innerHTML='';
    S.sel=x.id;build();secUI();save()}));
   d.querySelector('.x').addEventListener('click',()=>{S.secs=S.secs.filter(y=>y!==x);build();secUI();save()});
   el.append(d)})}
+function pathUI(){const el=$('#opaths');el.innerHTML='';const bad=overlaps();
+ const places=[['ground','Ground'],...S.secs.filter(x=>x.type!=='liminal'&&!bad.has(x.id)).sort((a,b)=>a.s0-b.s0).map(x=>[String(x.id),SECT[x.type].name+' '+x.s0+'–'+(x.s1-1)]),['roof','Roof']];
+ (S.paths||[]).forEach((p,i)=>{const d=document.createElement('div');d.className='opath';d.style.borderLeftColor=p.dead?'#6d675d':'#b9895a';
+  d.innerHTML=`<div class="row"><select data-k="from" aria-label="From">${opt(places,String(p.from))}</select><span class="small">to</span><select data-k="to" aria-label="To">${opt(places,String(p.to))}</select></div><div class="row"><select data-k="kind" aria-label="Kind">${opt(OPK,p.kind)}</select><select data-k="face" aria-label="Face">${opt(OPF,p.face||'left')}</select><label class="ck" style="margin:0"><input type="checkbox" data-k="dead" ${p.dead?'checked':''}> dead end</label><button class="x" aria-label="Delete outside path">×</button></div>`;
+  d.querySelectorAll('[data-k]').forEach(inp=>inp.addEventListener('change',()=>{const k=inp.dataset.k,v=k==='dead'?inp.checked:inp.value;p[k]=(k==='from'||k==='to')&&/^\d+$/.test(v)?+v:v;build();save()}));
+  d.querySelector('.x').addEventListener('click',()=>{S.paths.splice(i,1);build();pathUI();save()});el.append(d)})}
 function coreUI(){const el=$('#cores');el.innerHTML='';S.cores.forEach((c,i)=>{const d=document.createElement('div');d.className='row';d.innerHTML=`<span>Core ${i+1}</span><select aria-label="Core ${i+1} form">${opt(CORE,c.form)}</select><span class="small">storeys ${c.s0}–${c.s1-1}${c.stack!==undefined?' (stacked: meets the core below on storey '+c.stack+')':''}</span>`;d.querySelector('select').addEventListener('change',e=>{c.form=e.target.value;build();save()});el.append(d)})}
 function stepsUI(){$('#steps').innerHTML=STEPS.map((t,i)=>`<li><button data-i="${i+1}" class="${i+1<S.step?'on':i+1===S.step?'cur':''}">${i+1}. ${t}</button></li>`).join('');
  $('#steps').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{S.step=+b.dataset.i;stepsUI();applyVis();status();save()}))}
@@ -670,7 +690,7 @@ function freeRun(len){const used=new Array(S.N).fill(0);S.secs.forEach(x=>{for(l
 function addSection(type,style,ext){const run=freeRun(type==='hub'?5:4);if(!run)return null;const x={id:S.nextId++,type,s0:run[0],s1:run[1],style:style||STYLES[type][0][0],ext:ext||'none',pro:'none',amt:8};S.secs.push(x);S.sel=x.id;return x}
 
 function load(type,seed,sea){S=generate(type,seed,sea);$('#btype').value=type;$('#seed').value=seed;$('#sea').checked=sea;$('#tnote').textContent=BT[type].note;
- $('#who').checked=S.who;$('#cut').checked=S.cut;$('#limf').checked=S.limf;goal=RINGS[S.ring][1]*Math.max(1,S.N*H/200);frame();build();secUI();coreUI();stepsUI();ringUI();save()}
+ $('#who').checked=S.who;$('#cut').checked=S.cut;$('#limf').checked=S.limf;goal=RINGS[S.ring][1]*Math.max(1,S.N*H/200);frame();build();secUI();coreUI();pathUI();stepsUI();ringUI();save()}
 
 $('#btype').innerHTML=Object.entries(BT).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('');
 RINGS.forEach(([n],i)=>{const b=document.createElement('button');b.textContent=n;b.addEventListener('click',()=>setRing(i));$('#rings').append(b)});
@@ -680,6 +700,8 @@ $('#roll').addEventListener('click',()=>load(S.type,1+Math.floor(Math.random()*9
 $('#sea').addEventListener('change',e=>load(S.type,S.seed,e.target.checked));
 $('#who').addEventListener('change',e=>{S.who=e.target.checked;build();save()});
 $('#cut').addEventListener('change',e=>{S.cut=e.target.checked;build();save()});
+$('#addpath').addEventListener('click',()=>{const bad=overlaps(),ok=S.secs.filter(x=>x.type!=='liminal'&&!bad.has(x.id)).sort((a,b)=>a.s0-b.s0);if(!ok.length)return;S.paths=S.paths||[];
+ const hs=ok.filter(x=>x.type==='hub'),a=hs[0]||ok[0],b=ok.find(x=>x.s0>a.s1&&x!==a)||'roof';S.paths.push({from:a.id,to:b==='roof'?'roof':b.id,kind:'stairs',dead:false,face:['left','right','back'][S.paths.length%3]});build();pathUI();save()});
 $('#limf').addEventListener('change',e=>{S.limf=e.target.checked;build();save()});
 $('#labels').addEventListener('change',e=>{S.labels=e.target.checked});
 $('#fly').addEventListener('change',e=>{S.fly=e.target.checked;applyVis()});
@@ -745,7 +767,7 @@ GAL.forEach(([,,items],gi)=>{const el=document.querySelector(`.cards[data-g="${g
 /* keep state across page reloads */
 function save(){}
 const hot=window.claude&&window.claude.hot;
-function start(d){const st=d&&d.S;if(st&&st.type&&BT[st.type]){S=st;$('#btype').value=S.type;$('#seed').value=S.seed;$('#sea').checked=S.sea;$('#tnote').textContent=BT[S.type].note;$('#who').checked=S.who;$('#cut').checked=S.cut;$('#limf').checked=S.limf;goal=RINGS[S.ring][1]*Math.max(1,S.N*H/200);frame();build();secUI();coreUI();stepsUI();ringUI()}else load('setback',1337,false);
+function start(d){const st=d&&d.S;if(st&&st.type&&BT[st.type]){S=st;$('#btype').value=S.type;$('#seed').value=S.seed;$('#sea').checked=S.sea;$('#tnote').textContent=BT[S.type].note;$('#who').checked=S.who;$('#cut').checked=S.cut;$('#limf').checked=S.limf;goal=RINGS[S.ring][1]*Math.max(1,S.N*H/200);frame();build();secUI();coreUI();pathUI();stepsUI();ringUI()}else load('setback',1337,false);
  camera.position.set(goal*.62,S.N*H*.55+goal*.25,goal*.75);resize();loop()}
 if(hot){hot.snapshot(()=>({S:JSON.parse(JSON.stringify(S))}));hot.ready?hot.ready(start):start(hot.data||{})}else start({});
 }
