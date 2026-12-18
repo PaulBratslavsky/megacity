@@ -116,6 +116,7 @@ select{background:#141310;border:1px solid var(--line);border-radius:4px;padding
     <label class="ck"><input type="checkbox" id="labels" checked> Name each section on the building</label>
     <label class="ck"><input type="checkbox" id="fly" checked> Show fly-through paths in open sections</label>
     <label class="ck"><input type="checkbox" id="graph" checked> Show the walk graph on the building</label>
+    <label class="ck"><input type="checkbox" id="nbOn" checked> Show a neighbour building (paths between hubs of two buildings)</label>
   </div>
   <div>
     <div class="row"><h3 style="margin:0">Sections</h3><button class="btn ghost" id="add" style="margin-left:auto">Add section</button></div>
@@ -246,8 +247,13 @@ function generate(type,seed,sea){
    const ox=cl&&b<towers.podium.s1?0:tw.x,sp=spots.find(([fx,fz])=>cores.every(c=>Math.hypot(c.x-(ox+fx*mw),c.z-fz*md)>9))||spots[guard];
    cores.push({form:pick(R.cf),s0:Math.max(0,a),s1:b+1,x:ox+sp[0]*mw,z:sp[1]*md,t:0,wide:true})}}
  if(type==='cluster'&&!cores.some(c=>c.t===1))cores.push({form:'stairs',s0:0,s1:towers[1].top,x:towers[1].x,z:-D*.15,t:1});
+ /* a neighbour building, and an outside path from our first hub to its hub (the city layer plans it, both ends hubs) */
+ let nb=null;{const fh=secs.find(x=>x.type==='hub'&&x.style!=='dock');
+  if(fh){const right=Math.max(...towers.map(t=>t.x+Math.max(...t.vols.map(v=>v.w))/2),towers.podium?towers.podium.w/2:-1e9),w=2*ri(10,15),d=2*ri(9,13),top=ri(Math.round(N*.5),Math.round(N*.85));
+   const hub=Math.max(2,Math.min(top-6,fh.s0+ri(-4,4)));nb={x:right+ri(26,44)+w/2,w,d,top,hub,hubN:4};
+   paths.push({from:fh.id,to:'nb',kind:hub===fh.s0?'catwalk':pick(['stairs','ladder']),dead:false,face:'right'})}}
  const sel=(secs.find(x=>x.type==='hub')||secs[0]).id;
- return{type,seed,sea,N,W,D,pod,towers,cores,secs,nextId:id,bay:R.bay,facade:R.facade,floors:rs,step:S?S.step:7,ring:S?S.ring:1,cut:S?S.cut:false,who:S?S.who:true,limf:S?S.limf:true,labels:S?S.labels!==false:true,fly:S?S.fly!==false:true,graph:S?S.graph!==false:true,pathI:0,paths,sel};
+ return{type,seed,sea,N,W,D,pod,towers,cores,secs,nb,nbOn:S?S.nbOn!==false:true,nextId:id,bay:R.bay,facade:R.facade,floors:rs,step:S?S.step:7,ring:S?S.ring:1,cut:S?S.cut:false,who:S?S.who:true,limf:S?S.limf:true,labels:S?S.labels!==false:true,fly:S?S.fly!==false:true,graph:S?S.graph!==false:true,pathI:0,paths,sel};
 }
 
 /* ---------- three.js scene ---------- */
@@ -455,14 +461,15 @@ function graphOf(){
  /* hubs: walkways out to the city */
  S.secs.filter(x=>x.type==='hub'&&!bad.has(x.id)).forEach(x=>{const me=runAt(0,x.s0);E(me,x.style==='dock'?ground:city,x.style==='dock'?'street':'walkway',x.style==='dock'?'Quay':'Walkway',{abil:'walk'})});
  /* outside facade paths */
- const endN=id=>id==='roof'?roofs[0]:id==='ground'?ground:(x=>x&&!bad.has(x.id)?runAt(0,x.s0):null)(S.secs.find(x=>x.id===id));
- (S.paths||[]).forEach(p=>{if(p.dead)return;E(endN(p.from),endN(p.to),'facade',lab(OPK,p.kind)+' outside, on the '+lab(OPF,p.face||'left').toLowerCase(),{abil:p.kind==='ladder'?'climb':'walk'})});
+ const nbNode=S.nb&&S.nbOn!==false?nd({kind:'nb',name:"Neighbour building's hub (storeys "+S.nb.hub+'–'+(S.nb.hub+S.nb.hubN-1)+')',col2:'#c99a52'}):null;
+ const endN=id=>id==='nb'?nbNode:id==='roof'?roofs[0]:id==='ground'?ground:(x=>x&&!bad.has(x.id)?runAt(0,x.s0):null)(S.secs.find(x=>x.id===id));
+ (S.paths||[]).forEach(p=>{if(p.dead)return;const between=p.to==='nb'||p.from==='nb';E(endN(p.from),endN(p.to),between?'link':'facade',between?lab(OPK,p.kind)+" across to the neighbour building's hub":lab(OPK,p.kind)+' outside, on the '+lab(OPF,p.face||'left').toLowerCase(),{abil:p.kind==='ladder'?'climb':'walk'})});
  /* cluster decks */
  if(S.type==='cluster')S.secs.filter(x=>x.type==='open'&&!bad.has(x.id)&&x.s0<S.towers[1].top).forEach(x=>E(runAt(0,x.s0),runAt(1,x.s0),'deck','Deck between the towers',{abil:'walk'}));
  /* reach and paths */
  const adj=nodes.map(()=>[]);edges.forEach((e,k)=>{adj[e.a].push([e.b,k]);adj[e.b].push([e.a,k])});
  const seen=new Set([ground.i]),q=[ground.i];while(q.length){const n=q.shift();adj[n].forEach(([m])=>{if(!seen.has(m)){seen.add(m);q.push(m)}})}
- const lost=nodes.filter(n=>!seen.has(n.i)&&n.kind!=='city');
+ const lost=nodes.filter(n=>!seen.has(n.i)&&n.kind!=='city'&&n.kind!=='nb');
  const found=[];let only=null;const walk=(n,vis,path,out,cap)=>{if(out.length>=cap)return;if(n===ground.i){out.push(path.slice());return}
   adj[n].forEach(([m,k])=>{if(vis.has(m)||nodes[m].kind==='city'||nodes[m].kind==='roof')return;if(only&&!only.includes(edges[k].kind))return;vis.add(m);path.push(k);walk(m,vis,path,out,cap);path.pop();vis.delete(m)})};
  walk(roofs[0].i,new Set([roofs[0].i]),[],found,40);
@@ -475,11 +482,12 @@ function graphOf(){
   if(!cur||cur.key!==key){cur={key,need,have,w:Math.round(pl.w),s0:k,s1:k+1};tiers.push(cur)}else cur.s1=k+1}}
  return{nodes,edges,lost,paths:uniq,total:found.length,crit,ground,roofs,city,core:coreOnly.length>0,tiers}
 }
-const GK={sstair:'#d9b45c',street:'#8d8577',core:'#cfc6b4',loop:'#a9aee0',walkway:'#a0774f',facade:'#e09a52',deck:'#9fd0e6'};
+const GK={link:'#e8c27a',sstair:'#d9b45c',street:'#8d8577',core:'#cfc6b4',loop:'#a9aee0',walkway:'#a0774f',facade:'#e09a52',deck:'#9fd0e6'};
 const ci0=e=>e.core||0;
 function nodePos(n){const pod=S.towers.podium;
  if(n.kind==='ground')return new THREE.Vector3(S.towers[0].x,.6,0);
  if(n.kind==='roof')return new THREE.Vector3(n.tw.x,n.top*H+3,0);
+ if(n.kind==='nb')return new THREE.Vector3(S.nb.x,(S.nb.hub+2)*H,0);
  if(n.kind==='city'){const h=S.secs.find(x=>x.type==='hub'&&x.style!=='dock');const v=volAt(S.towers[0],h?h.s0:0)||{d:30};return new THREE.Vector3(S.towers[0].x,(h?h.s0:0)*H,v.d/2+60)}
  const x=n.tw.x!==undefined?n.tw.x:0;return new THREE.Vector3(x,(n.s0+n.s1)/2*H,0)}
 function drawGraph(){
@@ -515,10 +523,10 @@ function graphUI(){
  const tierTxt=G.tiers.map(t=>'storeys '+t.s0+'–'+t.s1+' ('+t.w+' m wide): '+t.have+' of '+t.need+' core way'+(t.need>1?'s':'')+(t.have>=t.need?' ✓':' ✕')).join('; ');
  $('#graphcheck').textContent=(G.core?'The core path runs from the roof to the ground. ':'NO core path from the roof to the ground: the plan must fix this. ')+(G.paths.length?G.total+(G.total>=40?'+':'')+' path'+(G.total===1?'':'s')+' from the roof to the ground. ':'No path from the roof to the ground. ')+(lostN?lostN+' place'+(lostN>1?'s':'')+' not reachable: '+G.lost.map(n=>n.name).join('; ')+'. ':'All '+secN+' sections and runs of real floors reachable. ')+(G.crit.length?G.crit.length+' critical link'+(G.crit.length>1?'s':'')+' (lose one and the roof is cut off): '+G.crit.map(k=>G.edges[k].label).filter((v,i,a)=>a.indexOf(v)===i).join(', ')+'.':'No critical links: there is always another way down.')+' Separate core ways by plate width (one under 40 m, two from 40 m, three from 60 m): '+tierTxt+'.';
  /* the diagram: nodes stacked by height, one column per tower */
- const ns=G.nodes.filter(n=>n.kind!=='city'),rowH=34,W0=250;const order=[...ns].sort((a,c)=>{const ya=a.kind==='roof'?a.top+1:a.kind==='ground'?-1:a.s0,yc=c.kind==='roof'?c.top+1:c.kind==='ground'?-1:c.s0;return yc-ya});
+ const ns=G.nodes.filter(n=>n.kind!=='city'&&n.kind!=='nb'),rowH=34,W0=250;const order=[...ns].sort((a,c)=>{const ya=a.kind==='roof'?a.top+1:a.kind==='ground'?-1:a.s0,yc=c.kind==='roof'?c.top+1:c.kind==='ground'?-1:c.s0;return yc-ya});
  const colOf=n=>n.kind==='liminal'?(S.towers.length>1?2:1):(n.col===1||(n.kind==='roof'&&n.tw===S.towers[1]))?1:0;const ncol=Math.max(...ns.map(colOf))+1;
  const pos=new Map();order.forEach((n,i)=>pos.set(n.i,{x:150+colOf(n)*(W0+90),y:20+i*rowH}));
- const cityP={x:150+ncol*(W0+90),y:20+order.findIndex(n=>n.kind==='hub')*rowH};pos.set(G.city.i,cityP);
+ const cityP={x:150+ncol*(W0+90),y:20+order.findIndex(n=>n.kind==='hub')*rowH};pos.set(G.city.i,cityP);G.nodes.filter(n=>n.kind==='nb').forEach(n=>pos.set(n.i,{x:cityP.x,y:cityP.y+40}));
  const width=cityP.x+W0+20,height=20+order.length*rowH+10;const path=new Set(G.paths[S.pathI]||[]);
  let svg=`<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Walk graph of the building, roof at the top">`;
  const cores=S.cores.length;
@@ -618,6 +626,17 @@ function build(){
     if(p.along==='z'){flight(p.x,y,a0,a1,1.6,hh,FM,ud);bx(2.4,.3,2.4,p.x,y+hh-.3,a1+(flip?-1.2:1.2),FM,ud)}
     else{const m=add(new THREE.BoxGeometry(L,.25,1.6),FM,ud,p.x,y+hh/2,p.z);m.rotation.z=(flip?-1:1)*Math.atan2(hh,L);bx(2.4,.3,2.4,p.x+a1+(flip?-1.2:1.2),y+hh-.3,p.z,FM,ud)}}}
   if(pth.dead){const p=at(top);bx(3,.4,3,p.x,top,p.z,FM,ud)}});
+ /* the neighbour building and the path between the two buildings' hubs */
+ if(S.nb&&S.nbOn!==false){const n=S.nb,f={w:n.w,d:n.d};
+  walls(n.x,f,0,n.top,'punched','Neighbour building: its own plan; the city layer joins it to ours at the two hubs',null,0);slab(n.x,f,n.top*H-.4,'Neighbour: roof','geometry',5,0,0);
+  bx(1.4,n.hubN*H,Math.min(14,n.d-4),n.x-n.w/2-.5,n.hub*H,0,M('nbhub',{color:'#2a2622'}),U("Neighbour's hub: the far end's port, placed by the city layer",'geometry',5,0));
+  (S.paths||[]).filter(p=>p.to==='nb'||p.from==='nb').forEach(p=>{const sec=S.secs.find(x=>x.id===(p.to==='nb'?p.from:p.to));if(!sec||bad.has(sec.id))return;const v=volAt(main,sec.s0)||main.vols[0];
+   const x0=main.x+v.w/2,x1=n.x-n.w/2-1.2,ya=sec.s0*H+.3,yb=n.hub*H+.3,FM=M('fpath',{color:'#b9895a'}),RL=M('det'+S.who,{color:colors().detail});
+   const ud=U(lab(OPK,p.kind)+" between buildings: this hub to the neighbour's hub (planned by the city layer; both ends are hubs)",'geometry',5,0);
+   if(p.kind==='ladder'){const yh=Math.max(ya,yb),ylo=Math.min(ya,yb),lx=ya<yb?x0+1:x1-1;bx(x1-x0,.3,1.8,(x0+x1)/2,yh,0,FM,ud);
+    if(yh-ylo>.5){bx(.12,yh-ylo,.12,lx,ylo,-.4,FM,ud);bx(.12,yh-ylo,.12,lx,ylo,.4,FM,ud);for(let y=ylo+.5;y<yh;y+=1)bx(.12,.06,.9,lx,y,0,FM,ud)}}
+   else{const L=x1-x0,rise=yb-ya,len=Math.hypot(L,rise),wd=p.kind==='catwalk'?1.6:2.2;const m=add(new THREE.BoxGeometry(len,.3,wd),FM,ud,(x0+x1)/2,(ya+yb)/2,0);m.rotation.z=Math.atan2(rise,L);
+    [-1,1].forEach(o=>{const rl=add(new THREE.BoxGeometry(len,.08,.08),RL,U('Rail','detail',7,4),(x0+x1)/2,(ya+yb)/2+1,o*wd/2);rl.rotation.z=m.rotation.z})}})}
  /* outline of the selected section */
  const sel=S.secs.find(x=>x.id===S.sel);
  if(sel){S.towers.forEach((tw,ti)=>{if(ti&&sel.s0>=tw.top)return;const v=volAt(tw,sel.s0)||(pod&&sel.s0<pod.s1?{w:pod.w,d:pod.d}:null);if(!v)return;let cx=pod&&sel.s0<pod.s1?0:tw.x;let vw=v.w;if(sel.pro&&sel.pro!=='none'&&!(pod&&sel.s0<pod.s1)){vw+=sel.amt;cx+=(sel.pro==='left'?-1:1)*sel.amt/2}const top=Math.min(sel.s1,tw.top),h=(top-sel.s0)*H;if(h<=0)return;
@@ -673,7 +692,7 @@ function secUI(){const bad=overlaps();const el=$('#secs');el.innerHTML='';
   d.querySelector('.x').addEventListener('click',()=>{S.secs=S.secs.filter(y=>y!==x);build();secUI();save()});
   el.append(d)})}
 function pathUI(){const el=$('#opaths');el.innerHTML='';const bad=overlaps();
- const places=[['ground','Ground'],...S.secs.filter(x=>x.type!=='liminal'&&!bad.has(x.id)).sort((a,b)=>a.s0-b.s0).map(x=>[String(x.id),SECT[x.type].name+' '+x.s0+'–'+(x.s1-1)]),['roof','Roof']];
+ const places=[...(S.nb&&S.nbOn!==false?[['nb',"Neighbour's hub"]]:[]),['ground','Ground'],...S.secs.filter(x=>x.type!=='liminal'&&!bad.has(x.id)).sort((a,b)=>a.s0-b.s0).map(x=>[String(x.id),SECT[x.type].name+' '+x.s0+'–'+(x.s1-1)]),['roof','Roof']];
  (S.paths||[]).forEach((p,i)=>{const d=document.createElement('div');d.className='opath';d.style.borderLeftColor=p.dead?'#6d675d':'#b9895a';
   d.innerHTML=`<div class="row"><select data-k="from" aria-label="From">${opt(places,String(p.from))}</select><span class="small">to</span><select data-k="to" aria-label="To">${opt(places,String(p.to))}</select></div><div class="row"><select data-k="kind" aria-label="Kind">${opt(OPK,p.kind)}</select><select data-k="face" aria-label="Face">${opt(OPF,p.face||'left')}</select><label class="ck" style="margin:0"><input type="checkbox" data-k="dead" ${p.dead?'checked':''}> dead end</label><button class="x" aria-label="Delete outside path">×</button></div>`;
   d.querySelectorAll('[data-k]').forEach(inp=>inp.addEventListener('change',()=>{const k=inp.dataset.k,v=k==='dead'?inp.checked:inp.value;p[k]=(k==='from'||k==='to')&&/^\d+$/.test(v)?+v:v;build();save()}));
@@ -706,6 +725,7 @@ $('#limf').addEventListener('change',e=>{S.limf=e.target.checked;build();save()}
 $('#labels').addEventListener('change',e=>{S.labels=e.target.checked});
 $('#fly').addEventListener('change',e=>{S.fly=e.target.checked;applyVis()});
 $('#graph').addEventListener('change',e=>{S.graph=e.target.checked;applyVis()});
+$('#nbOn').addEventListener('change',e=>{S.nbOn=e.target.checked;build();pathUI()});
 $('#add').addEventListener('click',()=>{if(addSection('rooms','offices','none')){build();secUI();save()}});
 
 /* gallery */
