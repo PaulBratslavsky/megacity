@@ -39,6 +39,8 @@ button,select,input{font:inherit;color:var(--ink)}
 #status{position:absolute;right:12px;top:12px;background:#1a1916e6;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px;max-width:300px}
 #status b{font:700 18px "Barlow Condensed",sans-serif;display:block}
 @media(max-width:600px){#status{display:none}}
+body.city aside>div:not(.cityonly),body.city #graphband,body.city #vars{display:none}
+.lot{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 8px}.lot span{flex:1}
 aside{background:var(--bg2);padding:16px;display:grid;gap:18px;align-content:start;max-height:min(80vh,840px);overflow:auto}
 @media(max-width:980px){aside{max-height:none}}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -93,6 +95,17 @@ select{background:#141310;border:1px solid var(--line);border-radius:4px;padding
   <div id="err">The 3D view needs WebGL and the three.js library; it didn't load here.</div>
 </div>
 <aside>
+  <div class="modesw cityonly">
+    <div class="row" role="group" aria-label="What to show"><button class="btn" id="mSingle" aria-pressed="true">Single building</button><button class="btn ghost" id="mCity" aria-pressed="false">City block</button></div>
+  </div>
+  <div class="cityonly" id="cityPanel" hidden>
+    <h3>World</h3>
+    <div class="row"><input id="wseed" type="number" inputmode="numeric" aria-label="World seed"><button class="btn" id="wroll">New world seed</button></div>
+    <p class="small">One world seed makes the whole block. Each lot's building type and its own seed come from the world seed and the lot's place, so the same world seed always gives the same block. The city layer then joins the buildings hub to hub, enough that any building reaches any other.</p>
+    <div id="citycheck" class="small"></div>
+    <h3 style="margin-top:12px">Buildings</h3>
+    <div id="lots" style="display:grid;gap:6px"></div>
+  </div>
   <div>
     <h3>Building</h3>
     <div class="row">
@@ -291,7 +304,8 @@ function MB(key,col){if(mats[key])return mats[key];const m=new THREE.MeshBasicMa
 function colors(){const w=S.who;return{rooms:w?'#c4562d':'#6e675c',detail:w?'#e6d6a6':'#a39c8d',lim:w?'#b4572f':'#6a6f76'}}
 function wallMat(kind,u,v){const t=TEX[kind].clone();t.needsUpdate=true;t.repeat.set(Math.max(1,u),Math.max(1,v));const m=new THREE.MeshStandardMaterial({map:t,roughness:.95});m.clippingPlanes=clip;return m}
 let made=[];
-function add(geo,mat,ud,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.userData=ud;root.add(m);made.push(m);return m}
+let host=null;
+function add(geo,mat,ud,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.userData=ud;(host||root).add(m);made.push(m);return m}
 function bx(w,h,d,x,y,z,mat,ud){return add(new THREE.BoxGeometry(w,h,d),mat,ud,x,y+h/2,z)}
 function U(label,who,step,ring,extra){return Object.assign({label,who,step,ring},extra||{})}
 
@@ -416,7 +430,7 @@ function coreBuild(c,ci){
 let TAGS=[];
 function tag(text,col,cx,y,f,sec){TAGS.push({text,col,sec,a:new THREE.Vector3(cx,y,0),c:[[1,1],[1,-1],[-1,1],[-1,-1]].map(([i,j])=>new THREE.Vector3(cx+i*f.w/2,y,j*f.d/2))})}
 const tagPool=[];const _v=new THREE.Vector3();
-function layoutTags(){const box=$('#tags'),svg=$('#tagl');if(!S||!S.labels||S.step<4||!TAGS.length){box.style.visibility='hidden';return}box.style.visibility='visible';
+function layoutTags(){const box=$('#tags'),svg=$('#tagl');if(!S||CITY.on||!S.labels||S.step<4||!TAGS.length){box.style.visibility='hidden';return}box.style.visibility='visible';
  const W=box3.clientWidth,Hh=box3.clientHeight,P=v=>{_v.copy(v).project(camera);return[(_v.x+1)/2*W,(1-_v.y)/2*Hh,_v.z]};
  let right=0;const pts=[];TAGS.forEach(t=>{const[x,y,z]=P(t.a);if(z>1)return;t.c.forEach(c=>{right=Math.max(right,P(c)[0])});pts.push({t,x,y})});
  pts.sort((p,q)=>p.y-q.y);let prev=-1e9;pts.forEach(p=>{p.ly=Math.max(p.y,prev+27);prev=p.ly});
@@ -543,11 +557,13 @@ function graphUI(){
  svg+=`</svg>`;$('#graphsvg').innerHTML=svg;
  $('#graphsvg').querySelectorAll('g[data-sec]').forEach(g=>g.addEventListener('click',()=>{S.sel=+g.dataset.sec;frame();build();secUI();$('.view').scrollIntoView({behavior:'smooth'})}))}
 
-function build(){
+function clearAll(){
  TAGS=[];for(const k in SPOS)delete SPOS[k];
- for(const m of made){root.remove(m);if(m.geometry)m.geometry.dispose();if(m.material&&m.material.map)m.material.dispose()}
+ for(const m of made){if(m.parent)m.parent.remove(m);if(m.geometry)m.geometry.dispose();if(m.material&&m.material.map)m.material.dispose()}
  made=[];for(const k in mats){if(/room|det|lim/.test(k)){mats[k].dispose();delete mats[k]}}
- clip.length=0;if(S.cut)clip.push(cutPlane);for(const k in mats)mats[k].needsUpdate=true;
+ clip.length=0;if(S.cut&&!CITY.on)clip.push(cutPlane);for(const k in mats)mats[k].needsUpdate=true}
+function build(){if(CITY.on){buildCity();return}clearAll();drawB();drawGraph();applyVis();status()}
+function drawB(){
  const r=rng(S.seed+11),bad=overlaps();
  scene.fog.near=700;ground.material.color.set(S.sea?'#1f2c33':'#24221e');ground.material.roughness=S.sea?.35:1;ground.position.y=S.sea?-.6:-.05;
  const plan=M('plan',{color:'#b5ae9f',transparent:true,opacity:.5,depthWrite:false});
@@ -641,22 +657,21 @@ function build(){
  const sel=S.secs.find(x=>x.id===S.sel);
  if(sel){S.towers.forEach((tw,ti)=>{if(ti&&sel.s0>=tw.top)return;const v=volAt(tw,sel.s0)||(pod&&sel.s0<pod.s1?{w:pod.w,d:pod.d}:null);if(!v)return;let cx=pod&&sel.s0<pod.s1?0:tw.x;let vw=v.w;if(sel.pro&&sel.pro!=='none'&&!(pod&&sel.s0<pod.s1)){vw+=sel.amt;cx+=(sel.pro==='left'?-1:1)*sel.amt/2}const top=Math.min(sel.s1,tw.top),h=(top-sel.s0)*H;if(h<=0)return;
   const l=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(vw+3,h,v.d+3)),new THREE.LineBasicMaterial({color:'#f4efe4'}));l.position.set(cx,sel.s0*H+h/2,0);l.userData={};root.add(l);made.push(l)})}
- drawGraph();applyVis();status();
-}
+ }
 
 function applyVis(){
- const st=S.step,rg=S.ring;
+ const V=CITY.on?CITY.view:S,st=V.step,rg=V.ring;
  for(const o of made){const u=o.userData;if(u.step===undefined)continue;
   let v=st>=u.step&&(u.maxStep===undefined||st<=u.maxStep);
   if(v&&st>=5&&u.ring!==undefined)v=rg>=u.ring;
-  if(u.isLabel&&!S.labels)v=false;if(u.isGraph&&(!S.graph||st<4))v=false;if(u.isFly&&!S.fly)v=false;
+  if(u.isLabel&&!V.labels)v=false;if(u.isGraph&&(!V.graph||st<4))v=false;if(u.isFly&&!V.fly)v=false;
   o.visible=v;if(u.near)o.material=rg>=1?u.near:u.far}
 }
 
 /* camera */
 let camDist=500,goal=500;
-function frame(){const x=S.secs.find(y=>y.id===S.sel);const ctr=new THREE.Vector3(0,x?Math.max(20,(x.s0+x.s1)/2*H):S.N*H*.45,0);const d=ctr.clone().sub(controls.target);controls.target.copy(ctr);camera.position.add(d)}
-function setRing(i,move){S.ring=i;if(move!==false){goal=RINGS[i][1]*Math.max(1,S.N*H/200);if(i>=5&&!S.cut){S.cut=true;$('#cut').checked=true;build();return}}applyVis();status();ringUI()}
+function frame(){if(CITY.on){const d=new THREE.Vector3(0,CITY.h*.35,0).sub(controls.target);controls.target.add(d);camera.position.add(d);return}const x=S.secs.find(y=>y.id===S.sel);const ctr=new THREE.Vector3(0,x?Math.max(20,(x.s0+x.s1)/2*H):S.N*H*.45,0);const d=ctr.clone().sub(controls.target);controls.target.copy(ctr);camera.position.add(d)}
+function setRing(i,move){if(CITY.on){CITY.view.ring=i;if(move!==false)goal=RINGS[i][1]*CITY.scale;applyVis();ringUI();cityStatus();return}S.ring=i;if(move!==false){goal=RINGS[i][1]*Math.max(1,S.N*H/200);if(i>=5&&!S.cut){S.cut=true;$('#cut').checked=true;build();return}}applyVis();status();ringUI()}
 function resize(){const w=box3.clientWidth,h=box3.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(box3);
 const tmp=new THREE.Vector3();
@@ -674,13 +689,13 @@ const ray=new THREE.Raycaster(),mp=new THREE.Vector2(),tip=$('#tip');
 box3.addEventListener('pointermove',e=>{const b=box3.getBoundingClientRect();mp.x=(e.clientX-b.left)/b.width*2-1;mp.y=-(e.clientY-b.top)/b.height*2+1;ray.setFromCamera(mp,camera);
  const hits=ray.intersectObjects(made.filter(o=>o.visible&&o.isMesh),false).filter(h=>!S.cut||cutPlane.distanceToPoint(h.point)>=-.01);
  if(!hits.length){tip.style.display='none';return}const u=hits[0].object.userData,w=WHO[u.who]||['',''];
- tip.innerHTML='';const bb=document.createElement('b');bb.textContent=u.label;tip.append(bb,document.createTextNode(w[0]+', '+(u.who==='geometry'||u.who==='rooms'||u.who==='detail'?RINGNOTE[u.ring]:w[1])));
+ tip.innerHTML='';const bb=document.createElement('b');let lot=null;for(let o=hits[0].object;o;o=o.parent)if(o.userData&&o.userData.lot){lot=o.userData.lot;break}bb.textContent=(lot?lot.name+': ':'')+u.label;tip.append(bb,document.createTextNode(w[0]+', '+(u.who==='geometry'||u.who==='rooms'||u.who==='detail'?RINGNOTE[u.ring]:w[1])));
  tip.style.display='block';tip.style.left=Math.min(b.width-310,e.clientX-b.left+14)+'px';tip.style.top=(e.clientY-b.top+14)+'px'});
 box3.addEventListener('pointerleave',()=>tip.style.display='none');
-box3.addEventListener('click',e=>{ray.setFromCamera(mp,camera);const h=ray.intersectObjects(made.filter(o=>o.visible&&o.isMesh),false).filter(h=>!S.cut||cutPlane.distanceToPoint(h.point)>=-.01);if(h.length&&h[0].object.userData.sec){S.sel=h[0].object.userData.sec;frame();build();secUI()}});
+box3.addEventListener('click',e=>{ray.setFromCamera(mp,camera);const h=ray.intersectObjects(made.filter(o=>o.visible&&o.isMesh),false).filter(h=>!S.cut||cutPlane.distanceToPoint(h.point)>=-.01);if(CITY.on)return;if(h.length&&h[0].object.userData.sec){S.sel=h[0].object.userData.sec;frame();build();secUI()}});
 
 /* ---------- UI ---------- */
-function overlaps(){const bad=new Set();const a=[...S.secs].sort((x,y)=>x.s0-y.s0);for(let i=0;i<a.length;i++){if(a[i].s1<=a[i].s0||a[i].s0<0||a[i].s1>S.N)bad.add(a[i].id);for(let j=0;j<i;j++)if(a[j].s1>a[i].s0&&!bad.has(a[j].id))bad.add(a[i].id)}return bad}
+function overlaps(P){P=P||S;const bad=new Set();const a=[...P.secs].sort((x,y)=>x.s0-y.s0);for(let i=0;i<a.length;i++){if(a[i].s1<=a[i].s0||a[i].s0<0||a[i].s1>P.N)bad.add(a[i].id);for(let j=0;j<i;j++)if(a[j].s1>a[i].s0&&!bad.has(a[j].id))bad.add(a[i].id)}return bad}
 function opt(list,v){return list.map(([k,n])=>`<option value="${k}"${k===v?' selected':''}>${n}</option>`).join('')}
 function secUI(){const bad=overlaps();const el=$('#secs');el.innerHTML='';
  [...S.secs].sort((a,b)=>b.s0-a.s0).forEach(x=>{const d=document.createElement('div');d.className='sec'+(x.id===S.sel?' sel':'')+(bad.has(x.id)?' bad':'');
@@ -700,7 +715,7 @@ function pathUI(){const el=$('#opaths');el.innerHTML='';const bad=overlaps();
 function coreUI(){const el=$('#cores');el.innerHTML='';S.cores.forEach((c,i)=>{const d=document.createElement('div');d.className='row';d.innerHTML=`<span>Core ${i+1}</span><select aria-label="Core ${i+1} form">${opt(CORE,c.form)}</select><span class="small">storeys ${c.s0}–${c.s1-1}${c.stack!==undefined?' (stacked: meets the core below on storey '+c.stack+')':''}</span>`;d.querySelector('select').addEventListener('change',e=>{c.form=e.target.value;build();save()});el.append(d)})}
 function stepsUI(){$('#steps').innerHTML=STEPS.map((t,i)=>`<li><button data-i="${i+1}" class="${i+1<S.step?'on':i+1===S.step?'cur':''}">${i+1}. ${t}</button></li>`).join('');
  $('#steps').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{S.step=+b.dataset.i;stepsUI();applyVis();status();save()}))}
-function ringUI(){$('#rings').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===S.ring))}
+function ringUI(){const rg=CITY.on?CITY.view.ring:S.ring;$('#rings').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===rg))}
 function legend(){const c=colors();$('#legend').innerHTML=[['#9d978b','Building geometry'],[c.rooms,'Room builder'],[c.detail,'Detail'],['#6b5642','City layer']].map(([k,n])=>`<div><i style="background:${k}"></i>${n}</div>`).join('')+(S.step<=4?Object.values(SECT).map(v=>`<div><i style="background:${v.col}"></i>${v.name}</div>`).join('')+'<div><i style="background:#b07a72"></i>Real floors</div>':'')}
 function status(){const R=BT[S.type];$('#status').innerHTML='';const b=document.createElement('b');b.textContent=R.name+' · seed '+S.seed;const p=document.createElement('div');
  p.textContent=S.step<=4?('Planning: '+STEPS[S.step-1]+'. Nothing is drawn yet.'):('Camera at '+RINGS[S.ring][0]+'. Adds: '+RINGADDS[S.ring]+'.');
@@ -783,6 +798,68 @@ function applyPro(k){let x=S.secs.find(y=>y.id===S.sel&&y.type!=='hub'&&y.type!=
 function applyExt(k){let x=S.secs.find(y=>y.id===S.sel&&y.type!=='hub')||S.secs.find(y=>y.type==='rooms');if(!x)x=addSection('rooms','offices');if(x){x.ext=k;S.sel=x.id;frame();build();secUI();save()}focus()}
 $('#gallery').innerHTML=GAL.map(([t,p],gi)=>`<div class="grp"><h3>${t}</h3><p>${p}</p><div class="cards" data-g="${gi}"></div></div>`).join('');
 GAL.forEach(([,,items],gi)=>{const el=document.querySelector(`.cards[data-g="${gi}"]`);items.forEach(it=>{const b=document.createElement('button');b.className='card';b.innerHTML=SK(it.k)+`<b>${it.n}</b><span>${it.d}</span>`;b.addEventListener('click',it.go);el.append(b)})});
+
+/* the city block: one world seed -> lots -> each building's plan; the city layer joins hubs across lots */
+const CITY={on:false,seed:2026,lots:[],links:[],view:{step:7,ring:1,labels:false,graph:false,fly:true},scale:1,h:100};
+const lotSeed=(w,i,j)=>((Math.imul(w,73856093)^Math.imul(i+1,19349663)^Math.imul(j+1,83492791))>>>0)%99991+1;
+function footprint(P){let x0=1e9,x1=-1e9,d=0;const pod=P.towers.podium;if(pod){x0=-pod.w/2;x1=pod.w/2;d=pod.d}
+ P.towers.forEach(t=>t.vols.forEach(v=>{x0=Math.min(x0,t.x-v.w/2);x1=Math.max(x1,t.x+v.w/2);d=Math.max(d,v.d)}));P.secs.forEach(x=>{if(x.pro&&x.pro!=='none'){x0-=x.pro==='left'?x.amt:0;x1+=x.pro==='right'?x.amt:0}});return{x0,x1,d}}
+function hubsOf(P){const bad=overlaps(P);return P.secs.filter(x=>x.type==='hub'&&x.style!=='dock'&&!bad.has(x.id))}
+function genCity(w){const NX=3,NZ=3,r=rng(w*31+7),lots=[],keep=S;
+ for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){const ls=lotSeed(w,i,j),type=wpick(rng(ls),{setback:3,spire:2,hive:2,cluster:1.5,mega:1});
+  const P=generate(type,ls,false);P.nb=null;P.paths=P.paths.filter(p=>p.to!=='nb'&&p.from!=='nb');Object.assign(P,{who:keep.who,limf:true,cut:false,labels:false,graph:false,sel:-1});
+  lots.push({i,j,type,seed:ls,plan:P,fp:footprint(P),name:'Building '+(lots.length+1)+' ('+BT[type].name+')'})}
+ /* place on a grid of streets: column widths and row depths from what stands there */
+ const gap=34,cw=[...Array(NX)].map((_,i)=>Math.max(...lots.filter(l=>l.i===i).map(l=>l.fp.x1-l.fp.x0))),rd=[...Array(NZ)].map((_,j)=>Math.max(...lots.filter(l=>l.j===j).map(l=>l.fp.d)));
+ const cx=[],rz=[];let a=0;cw.forEach((v,i)=>{cx.push(a+v/2);a+=v+gap});const wx=a-gap;a=0;rd.forEach((v,j)=>{rz.push(a+v/2);a+=v+gap});const wz=a-gap;
+ lots.forEach(l=>{l.x=cx[l.i]-wx/2-(l.fp.x0+l.fp.x1)/2;l.z=rz[l.j]-wz/2;l.hubs=hubsOf(l.plan)});
+ /* candidate links: neighbouring lots, the two hubs nearest in height; kind from the height gap */
+ const cand=[];lots.forEach((A,ai)=>lots.forEach((B,bi)=>{if(bi<=ai||Math.abs(A.i-B.i)+Math.abs(A.j-B.j)!==1||!A.hubs.length||!B.hubs.length)return;let best=null;
+  A.hubs.forEach(ha=>B.hubs.forEach(hb=>{const lo=Math.max(ha.s0,hb.s0),hi=Math.min(ha.s1,hb.s1)-1,cost=lo<=hi?0:Math.abs(ha.s0-hb.s0);if(!best||cost<best.cost)best={ha,hb,cost,k:lo<=hi?lo:-1}}));
+  const kind=best.cost===0?pick2(r,['bridge','catwalk']):best.cost<=6?'stairs':'ladder';cand.push({a:ai,b:bi,ha:best.ha,hb:best.hb,k:best.k,cost:best.cost+r()*.5,kind})}));
+ /* city layer: a spanning tree first (any building reaches any other through hubs, HUBS.md rule 27), then a few more */
+ const par=lots.map((_,i)=>i),f=x=>par[x]===x?x:(par[x]=f(par[x])),links=[];
+ cand.sort((x,y)=>x.cost-y.cost).forEach(c=>{const fa=f(c.a),fb=f(c.b);if(fa!==fb){par[fa]=fb;links.push(c)}else if(r()<.3)links.push(Object.assign(c,{extra:true}))});
+ return{lots,links,wx,wz}}
+function pick2(r,a){return a[Math.floor(r()*a.length)]}
+function lotFace(L,toward,s){const P=L.plan,pod=P.towers.podium,tw=P.towers[0];const v=pod&&s<pod.s1?{w:pod.w,d:pod.d,x:0}:Object.assign({x:tw.x},volAt(tw,s)||tw.vols[tw.vols.length-1]);
+ return toward==='x'?{x:L.x+v.x,hw:v.w/2}:{z:L.z,hd:v.d/2,x:L.x+v.x}}
+function buildCity(){const keep=S;clearAll();
+ CITY.lots.forEach(L=>{const g=new THREE.Group();g.position.set(L.x,0,L.z);g.userData={lot:L};root.add(g);made.push(g);host=g;S=L.plan;for(const k in SPOS)delete SPOS[k];drawB()});
+ host=null;S=keep;
+ const FM=M('fpath',{color:'#b9895a'}),RL=M('det'+S.who,{color:colors().detail});
+ CITY.links.forEach(c=>{const A=CITY.lots[c.a],B=CITY.lots[c.b],ax=A.i!==B.i,ya=(c.k>=0?c.k:c.ha.s0)*H+.3,yb=(c.k>=0?c.k:c.hb.s0)*H+.3;
+  const ud=U((c.kind==='bridge'?'Bridge':lab(OPK,c.kind))+' between '+A.name+' and '+B.name+': hub to hub, planned by the city layer'+(c.extra?' (an extra way)':' (part of the network every building is on)'),'geometry',5,0);
+  let p0,p1;if(ax){const fa=lotFace(A,'x',c.ha.s0),fb=lotFace(B,'x',c.hb.s0),dir=Math.sign(B.x-A.x);p0=new THREE.Vector3(fa.x+dir*fa.hw,ya,A.z);p1=new THREE.Vector3(fb.x-dir*fb.hw,yb,B.z)}
+  else{const fa=lotFace(A,'z',c.ha.s0),fb=lotFace(B,'z',c.hb.s0),dir=Math.sign(B.z-A.z),xm=(fa.x+fb.x)/2;p0=new THREE.Vector3(xm,ya,A.z+dir*fa.hd);p1=new THREE.Vector3(xm,yb,B.z-dir*fb.hd)}
+  {const lm=new THREE.LineBasicMaterial({color:c.extra?'#c99a52':'#ffd27a',depthTest:false,transparent:true,opacity:.95}),gl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([p0.clone().setY(p0.y+1.5),p1.clone().setY(p1.y+1.5)]),lm);gl.renderOrder=5;gl.userData=Object.assign({},ud,{step:1});root.add(gl);made.push(gl);
+   [p0,p1].forEach(q=>{const m=add(new THREE.SphereGeometry(1.6,10,8),new THREE.MeshBasicMaterial({color:'#ffd27a',depthTest:false}),U('Port on the hub: one end of a link the city layer planned','geometry',1,0),q.x,q.y+1.5,q.z);m.renderOrder=6})}
+  const wd=c.kind==='catwalk'?1.6:c.kind==='bridge'?3.2:2.2;
+  const seg=(q0,q1,m,w,h,u)=>{const d=q1.clone().sub(q0),len=d.length();const o=add(new THREE.BoxGeometry(w,h,len),m,u,(q0.x+q1.x)/2,(q0.y+q1.y)/2,(q0.z+q1.z)/2);o.lookAt(q1.x,q1.y,q1.z);return o};
+  if(c.kind==='ladder'){const hi=ya>yb?p0:p1,lo=ya>yb?p1:p0,top=new THREE.Vector3(lo.x,hi.y,lo.z);seg(hi,top,FM,wd,.3,ud);
+   const toward=hi.clone().sub(lo).setY(0).normalize().multiplyScalar(1.2),lx=lo.clone().add(toward);[-.4,.4].forEach(o=>{const side=new THREE.Vector3(-toward.z,0,toward.x).normalize().multiplyScalar(o);seg(lx.clone().add(side),lx.clone().add(side).setY(hi.y),FM,.12,.12,ud)});
+   for(let y=lo.y+.5;y<hi.y;y+=1)bx(.9,.06,.9,lx.x,y,lx.z,FM,ud)}
+  else{seg(p0,p1,FM,wd,.3,ud);[-1,1].forEach(o=>{const n=new THREE.Vector3().subVectors(p1,p0).setY(0).normalize(),side=new THREE.Vector3(-n.z,0,n.x).multiplyScalar(o*wd/2);seg(p0.clone().add(side).setY(p0.y+1),p1.clone().add(side).setY(p1.y+1),RL,.08,.08,U('Rail','detail',7,4))})}});
+ applyVis();cityStatus()}
+function cityCheck(){const n=CITY.lots.length,adj=CITY.lots.map(()=>[]);CITY.links.forEach(c=>{adj[c.a].push(c.b);adj[c.b].push(c.a)});
+ const withHub=CITY.lots.map((l,i)=>i).filter(i=>CITY.lots[i].hubs.length),seen=new Set(withHub.slice(0,1)),q=withHub.slice(0,1);while(q.length){const x=q.shift();adj[x].forEach(y=>{if(!seen.has(y)){seen.add(y);q.push(y)}})}
+ const off=withHub.filter(i=>!seen.has(i)),noHub=CITY.lots.filter(l=>!l.hubs.length);
+ return 'World seed '+CITY.seed+': '+n+' buildings, '+CITY.links.length+' ways between hubs ('+CITY.links.filter(c=>!c.extra).length+' join the network, '+CITY.links.filter(c=>c.extra).length+' extra). '+
+  (off.length?'✕ Not joined through hubs: '+off.map(i=>CITY.lots[i].name).join(', ')+'. ':'✓ Every building with a hub reaches every other through hubs. ')+
+  (noHub.length?noHub.map(l=>l.name).join(', ')+' has no hub, so it joins at the street.':'')}
+function cityStatus(){$('#status').innerHTML='';const b=document.createElement('b');b.textContent='City block · world seed '+CITY.seed;const p=document.createElement('div');p.textContent=CITY.lots.length+' buildings, '+CITY.links.length+' ways between their hubs. Camera at '+RINGS[CITY.view.ring][0]+'.';$('#status').append(b,p)}
+function lotsUI(){const el=$('#lots');el.innerHTML='';CITY.lots.forEach(L=>{const d=document.createElement('div');d.className='lot';const sp=document.createElement('span');
+  const k=CITY.links.filter(c=>c.a===CITY.lots.indexOf(L)||c.b===CITY.lots.indexOf(L)).length;sp.textContent=L.name+' · seed '+L.seed+' · '+L.hubs.length+' hub'+(L.hubs.length===1?'':'s')+', '+k+' link'+(k===1?'':'s');
+  const b=document.createElement('button');b.className='btn ghost';b.textContent='Open';b.addEventListener('click',()=>{setMode(false);load(L.type,L.seed,false)});d.append(sp,b);el.append(d)});$('#citycheck').textContent=cityCheck()}
+function loadCity(w){CITY.seed=w;$('#wseed').value=w;Object.assign(CITY,genCity(w));const ext=Math.max(CITY.wx,CITY.wz);CITY.h=Math.max(...CITY.lots.map(l=>l.plan.N))*H;CITY.scale=Math.max(1.4,Math.max(ext,CITY.h)/170);
+ goal=RINGS[CITY.view.ring][1]*CITY.scale;frame();build();lotsUI();ringUI()}
+function setMode(city){CITY.on=city;document.body.classList.toggle('city',city);$('#cityPanel').hidden=!city;$('#mSingle').setAttribute('aria-pressed',!city);$('#mCity').setAttribute('aria-pressed',city);
+ $('#mSingle').className='btn'+(city?' ghost':'');$('#mCity').className='btn'+(city?'':' ghost');
+ if(city)loadCity(CITY.seed);else{goal=RINGS[S.ring][1]*Math.max(1,S.N*H/200);frame();build();ringUI()}}
+$('#mSingle').addEventListener('click',()=>{if(CITY.on)setMode(false)});
+$('#mCity').addEventListener('click',()=>{if(!CITY.on)setMode(true)});
+$('#wseed').addEventListener('change',e=>{const v=Math.max(1,Math.floor(+e.target.value||1));loadCity(v)});
+$('#wroll').addEventListener('click',()=>loadCity(1+Math.floor(Math.random()*99999)));
 
 /* keep state across page reloads */
 function save(){}
