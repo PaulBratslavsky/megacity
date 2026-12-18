@@ -131,10 +131,11 @@ select{background:#141310;border:1px solid var(--line);border-radius:4px;padding
 
 <section class="band" id="graphband">
 <h2>The walk graph: every path from the roof to the ground</h2>
-<p>Decided in the plan, before anything is drawn. Each section and each run of real floors is a node; it is entered only at its ports (a core landing, a dock, a facade path's end, a loop portal), and inside it the room builder makes its own graph that joins all of its ports. Pick a path to light it up here and on the building.</p>
+<p>The core path is always there: the cores alone, stacked and meeting on transfer storeys, take you from the roof to the ground, even in a building with no sections at all. Sections add more ways (their own stairs, facade paths, walkways), and a hub or open space can take over the core's stretch through it with its own route (dashed gold), as long as that route starts and ends on the core's exit nodes. Decided in the plan, before anything is drawn. Each section and each run of real floors is a node; it is entered only at its ports (a core landing, a dock, a facade path's end, a loop portal), and inside it the room builder makes its own graph that joins all of its ports. Pick a path to light it up here and on the building.</p>
 <div class="row" id="pathbtns"></div>
 <div id="graphcheck" class="small"></div>
 <div id="graphsvg"></div>
+<p class="small">White squares on the building are ports: the exit nodes the plan hands each section (where a core lands, where a stair comes through from the next section). A hub's inside can wander, with meandering stairs and catwalks, as long as it reaches its ports. Lines on the left are cores (C1, C2...). On the right: gold, a section's own stair (a hub's or open space's stair carrying on into the next section); orange, an outside stair or ladder on the facade. Dashed lilac, a loop portal into a liminal section. Lit gold, the path you picked.</p>
 </section>
 
 <section class="band" id="vars">
@@ -208,6 +209,8 @@ function generate(type,seed,sea){
   add(t,s,e);if(t==='hub')hubs++;if(t==='liminal')lim++;last=t;s=e+(r()<.5?ri(1,3):0);
  }
  if(!secs.some(x=>x.type==='open')){const c=secs.filter(x=>x.type==='rooms'&&x.s1-x.s0>=3).sort((a,b)=>Math.abs((a.s0+a.s1)/2-N*.45)-Math.abs((b.s0+b.s1)/2-N*.45))[0];if(c){c.type='open';c.style=pick(R.os);c.ext='none';c.pro='none'}}
+ /* section stairs: a hub's or open space's own stair can carry on into the section above or below (a graph edge) */
+ secs.forEach(x=>{if(x.type==='hub'&&x.style!=='dock'){x.su=r()<.65;x.sd=r()<.35;x.own=r()<.6}if(x.type==='open'){x.su=r()<.75;x.sd=r()<.5;x.own=r()<.4}});
  /* outside facade paths between sections (stairs or ladders on the face); about half are dead ends (12-14) */
  const paths=[],hs=secs.filter(x=>x.type==='hub'||x.type==='open').sort((a,b)=>a.s0-b.s0);
  if(hs.length>=2&&r()<.85)paths.push({from:hs[0].id,to:hs[1].id,kind:pick(['stairs','ladder']),dead:r()<.45});
@@ -313,7 +316,7 @@ function roomsInside(cx,f,y0,n,style,sec,r,lim){
 
 function hubBand(cx,f,y0,n,sec,r){
  const st=sec.style,zf=f.d/2,hw=Math.min(f.w*.6,24),h=n*H,G=M('hubc',{color:'#857f74'}),c=colors(),RM=M('room'+S.who,{color:c.rooms}),DT=M('det'+S.who,{color:c.detail});
- const geo=l=>U('Hub ('+lab(STYLES.hub,st)+'): '+l,'geometry',5,0,{sec}),rm=l=>U('Room builder: '+l+' (hub program)','rooms',6,3,{sec}),dt=l=>U(l,'detail',7,3,{sec});
+ const geo=l=>U('Hub ('+lab(STYLES.hub,st)+'): '+l,'geometry',5,0,{sec:sec.id}),rm=l=>U('Room builder: '+l+' (hub program)','rooms',6,3,{sec:sec.id}),dt=l=>U(l,'detail',7,3,{sec:sec.id});
  let front=zf,back=zf-10;
  if(st==='open'||st==='deep'||st==='dock'){const rr=st==='deep'?12:st==='dock'?9:8;back=zf-rr;front=zf;
   bx(hw,h,T,cx,y0,zf-rr,wallMat(S.facade,hw/S.bay,n),geo('back wall of the recess'));
@@ -334,7 +337,10 @@ function hubBand(cx,f,y0,n,sec,r){
  const d0=back+.8,d1=front-1;
  for(let k=1;k<n;k++){const y=y0+k*H;bx(hw-1.2,.3,2.6,cx,y,d0+1.3,RM,rm('gallery'));[-1,1].forEach(o=>bx(2.4,.3,Math.max(1,d1-d0-2.6),cx+o*(hw/2-1.8),y,(d0+2.6+d1)/2,RM,rm('side gallery')));
   bx(hw-1.2,1,.08,cx,y+.3,d0+2.6,DT,dt('Gallery rail'))}
- for(let k=0;k<n;k++){const x=cx-hw/2+3.2,a=k%2?d1-1:d0+3,b=k%2?d0+3:d1-1;flight(x,y0+k*H,a,b,1.6,H,RM,rm('main stair flight'))}
+ const sx=cx-hw/2+3.2;for(let k=0;k<n;k++){const a=k%2?d1-1:d0+3,b=k%2?d0+3:d1-1;flight(sx,y0+k*H,a,b,1.6,H,RM,rm('main stair flight'))}
+ SPOS[sec.id]={x:sx,z:(d0+d1)/2};const SM=M('sstair',{color:'#d9b45c'});
+ if(sec.su){const a=n%2?d1-1:d0+3,b=n%2?d0+3:d1-1;flight(sx,y0+n*H,a,b,1.6,H,SM,U('Hub stair carries on up into the next section: a section stair (graph edge), not the core','rooms',6,5,{sec:sec.id}))}
+ if(sec.sd)flight(sx,y0-H,d1-1,d0+3,1.6,H,SM,U('Hub stair carries on down into the section below: a section stair (graph edge)','rooms',6,5,{sec:sec.id}))
 }
 
 function openBand(cx,f,y0,n,sec,r){
@@ -355,6 +361,12 @@ function openBand(cx,f,y0,n,sec,r){
   for(let k=0;k<n;k+=every){const y=y0+(k?k*H:0)+.45;[f.d/2-1.6,-f.d/2+1.6].forEach(z=>bx(f.w-3.2,1,.08,cx,y,z,DT,U('Rail at the plate edge','detail',7,4,{sec:sec.id})));
    for(let i=0;i<2;i++)bx(1+r()*1.5,.4+r()*.5,1+r()*1.5,cx+(r()-.5)*f.w*.6,y0+k*H+.4,(r()-.5)*f.d*.6,DT,U('Debris','detail',7,4,{sec:sec.id}))}
  }
+ /* its own stair: a switchback in one corner, through every storey (built near you, like any stair) */
+ {const SM=M('sstair',{color:'#d9b45c'}),RM2=M('room'+S.who,{color:c.rooms}),sx=cx+f.w/2-4.5,z0=-f.d/2+3.5,z1=z0+7;SPOS[sec.id]={x:sx,z:(z0+z1)/2};
+  const ud=l=>U(name+': '+l,'rooms',6,5,{sec:sec.id});
+  for(let k=0;k<n;k++){flight(sx,y0+k*H,k%2?z1:z0,k%2?z0:z1,1.8,H,RM2,ud('stair flight'));bx(2.6,.3,2.2,sx,y0+(k+1)*H-.3,k%2?z0-1:z1+1,RM2,ud('landing'))}
+  if(sec.su)flight(sx,y0+n*H,n%2?z1:z0,n%2?z0:z1,1.8,H,SM,U(name+': its stair carries on up into the next section (a section stair, graph edge)','rooms',6,5,{sec:sec.id}));
+  if(sec.sd)flight(sx,y0-H,z1,z0,1.8,H,SM,U(name+': its stair carries on down into the section below (a section stair, graph edge)','rooms',6,5,{sec:sec.id}))}
  /* the fly-through: a path straight through the gap, front to back */
  const yy=y0+h*.5,len=f.d+70;
  const fly=bx(.5,.5,len,cx,yy-.25,0,M('fly',{color:'#9fd0e6',transparent:true,opacity:.85,noclip:true}),U(name+': fly-through. A real gap through the building, drawn as building geometry at every distance.','geometry',5,0,{sec:sec.id,isFly:true}));
@@ -362,14 +374,17 @@ function openBand(cx,f,y0,n,sec,r){
 }
 
 function coreBuild(c,ci){
- const dims={stairs:[6,6],elevator:[3.6,3.6],ladder:[2.4,2.4]}[c.form],[w,d]=dims,y0=c.s0*H,h=(c.s1-c.s0)*H,nm='Core '+(ci+1)+' ('+lab(CORE,c.form)+')';
- bx(w,h,d,c.x,y0,c.z,M('plancore',{color:'#cbc1ab',transparent:true,opacity:.35,depthWrite:false}),U(nm+': placed by the plan','plan',3,0,{maxStep:4}));
- const G=M('core',{color:'#5d5951'}),ud=U(nm+': shaft','geometry',5,0);
- bx(w,h,T,c.x,y0,c.z-d/2+T/2,G,ud);bx(w,h,T,c.x,y0,c.z+d/2-T/2,G,ud);bx(T,h,d-2*T,c.x-w/2+T/2,y0,c.z,G,ud);bx(T,h,d-2*T,c.x+w/2-T/2,y0,c.z,G,ud);
- const RM=M('room'+S.who,{color:colors().rooms}),rd=l=>U('Room builder: '+nm+' '+l,'rooms',6,5);
- if(c.form==='stairs')for(let k=c.s0;k<c.s1;k++){flight(c.x-1.2,k*H,c.z-1.8,c.z+1.8,1.6,H/2,RM,rd('stair flight'));flight(c.x+1.2,k*H+H/2,c.z+1.8,c.z-1.8,1.6,H/2,RM,rd('stair flight'))}
- if(c.form==='elevator'){bx(2.8,2.6,2.8,c.x,y0+h*.4,c.z,RM,rd('lift car'));bx(.1,h,.1,c.x,y0,c.z,RM,rd('cable'))}
- if(c.form==='ladder'){bx(.1,h,.1,c.x-.4,y0,c.z,RM,rd('ladder rail'));bx(.1,h,.1,c.x+.4,y0,c.z,RM,rd('ladder rail'));for(let y=y0+.5;y<y0+h;y+=1)bx(.8,.06,.06,c.x,y,c.z,RM,rd('rung'))}
+ const dims={stairs:[6,6],elevator:[3.6,3.6],ladder:[2.4,2.4]}[c.form],[w,d]=dims,nm='Core '+(ci+1)+' ('+lab(CORE,c.form)+')';
+ bx(w,(c.s1-c.s0)*H,d,c.x,c.s0*H,c.z,M('plancore',{color:'#cbc1ab',transparent:true,opacity:.35,depthWrite:false}),U(nm+': placed by the plan','plan',3,0,{maxStep:4}));
+ const bad=overlaps(),own=s=>(S.type!=='cluster'||!c.t)&&S.secs.find(x=>x.own&&!bad.has(x.id)&&s>=x.s0&&s<x.s1);
+ const G=M('core',{color:'#5d5951'}),RM=M('room'+S.who,{color:colors().rooms}),rd=l=>U('Room builder: '+nm+' '+l,'rooms',6,5);
+ let s=c.s0;while(s<c.s1){const o=own(s);let e=s+1;while(e<c.s1&&own(e)===o)e++;
+  if(!o){const y0=s*H,h=(e-s)*H,ud=U(nm+': shaft','geometry',5,0);
+   bx(w,h,T,c.x,y0,c.z-d/2+T/2,G,ud);bx(w,h,T,c.x,y0,c.z+d/2-T/2,G,ud);bx(T,h,d-2*T,c.x-w/2+T/2,y0,c.z,G,ud);bx(T,h,d-2*T,c.x+w/2-T/2,y0,c.z,G,ud);
+   if(c.form==='stairs')for(let k=s;k<e;k++){flight(c.x-1.2,k*H,c.z-1.8,c.z+1.8,1.6,H/2,RM,rd('stair flight'));flight(c.x+1.2,k*H+H/2,c.z+1.8,c.z-1.8,1.6,H/2,RM,rd('stair flight'))}
+   if(c.form==='elevator'){bx(2.8,2.6,2.8,c.x,y0+h*.4,c.z,RM,rd('lift car'));bx(.1,h,.1,c.x,y0,c.z,RM,rd('cable'))}
+   if(c.form==='ladder'){bx(.1,h,.1,c.x-.4,y0,c.z,RM,rd('ladder rail'));bx(.1,h,.1,c.x+.4,y0,c.z,RM,rd('ladder rail'));for(let y=y0+.5;y<y0+h;y+=1)bx(.8,.06,.06,c.x,y,c.z,RM,rd('rung'))}}
+  s=e}
 }
 
 let TAGS=[];
@@ -390,7 +405,7 @@ function lab(list,k){const f=list.find(x=>x[0]===k);return f?f[1]:k}
 function volAt(tw,s){return tw.vols.find(v=>s>=v.s0&&s<v.s1)}
 
 /* ---------- the walk graph (the plan, step 6b) ---------- */
-let G=null;
+let G=null;const SPOS={};
 function graphOf(){
  const bad=overlaps(),secAt=s=>S.secs.find(x=>!bad.has(x.id)&&s>=x.s0&&s<x.s1),pod=S.towers.podium;
  const nodes=[],edges=[],nd=(o)=>{o.i=nodes.length;nodes.push(o);return o};
@@ -409,8 +424,12 @@ function graphOf(){
  cols.forEach(c=>c.runs.filter(r=>r.s0===0).forEach(r=>E(ground,r,'street','Street doors',{abil:'walk'})));
  /* cores: land on every run they pass, except a liminal section (entered by the loop instead) */
  S.cores.forEach((c,ci)=>{let prev=null;const ti=S.type==='cluster'?c.t:0;
-  for(let s=c.s0;s<c.s1;s++){const r=runAt(ti,s);if(!r||r===prev||r.kind==='liminal')continue;if(prev)E(prev,r,'core','Core '+(ci+1)+' ('+lab(CORE,c.form).toLowerCase()+')',{core:ci,abil:c.form==='ladder'?'climb':c.form==='elevator'?'ride':'walk'});prev=r}
+  for(let s=c.s0;s<c.s1;s++){const r=runAt(ti,s);if(!r||r===prev||r.kind==='liminal')continue;if(prev)E(prev,r,'core','Core '+(ci+1)+' ('+lab(CORE,c.form).toLowerCase()+')'+(r.sec&&r.sec.own||prev.sec&&prev.sec.own?', through a section on its own route':''),{core:ci,abil:c.form==='ladder'?'climb':c.form==='elevator'?'ride':'walk'});prev=r}
   const tw=S.towers[ti];if(c.s1>=tw.top&&prev)E(prev,roofs[ti],'core','Core '+(ci+1)+' to the roof',{core:ci,abil:c.form==='ladder'?'climb':'walk'})});
+ /* section stairs: a hub's or open space's own stair into the run above or below (never into liminal) */
+ S.secs.filter(x=>!bad.has(x.id)&&(x.su||x.sd)).forEach(x=>{const me=runAt(0,x.s0);if(!me)return;const nm=SECT[x.type].name+' stair';
+  if(x.su){const up=runAt(0,x.s1);if(up&&up.kind!=='liminal')E(me,up,'sstair',nm+' up into the next section',{sec:x.id,abil:'walk'})}
+  if(x.sd){const dn=runAt(0,x.s0-1);if(dn&&dn.kind!=='liminal')E(dn,me,'sstair',nm+' down into the section below',{sec:x.id,abil:'walk'})}});
  /* liminal: the loop portal from the run below it */
  S.secs.filter(x=>x.type==='liminal'&&!bad.has(x.id)).forEach(x=>{const me=nodes.find(n=>n.sec===x&&n.s0===x.s0),below=runAt(0,x.s0-1);E(below,me,'loop',(x.style==='ladder'?'Ladder':'Stair')+' loop portal',{abil:'walk',oneway:false})});
  /* hubs: walkways out to the city */
@@ -423,15 +442,18 @@ function graphOf(){
  const adj=nodes.map(()=>[]);edges.forEach((e,k)=>{adj[e.a].push([e.b,k]);adj[e.b].push([e.a,k])});
  const seen=new Set([ground.i]),q=[ground.i];while(q.length){const n=q.shift();adj[n].forEach(([m])=>{if(!seen.has(m)){seen.add(m);q.push(m)}})}
  const lost=nodes.filter(n=>!seen.has(n.i)&&n.kind!=='city');
- const found=[];const walk=(n,vis,path)=>{if(found.length>=40)return;if(n===ground.i){found.push(path.slice());return}
-  adj[n].forEach(([m,k])=>{if(vis.has(m)||nodes[m].kind==='city'||nodes[m].kind==='roof')return;vis.add(m);path.push(k);walk(m,vis,path);path.pop();vis.delete(m)})};
- walk(roofs[0].i,new Set([roofs[0].i]),[]);
- found.sort((a,b)=>a.length-b.length);const uniq=[];const sig=p=>p.map(k=>edges[k].kind+edges[k].label).join('|');
+ const found=[];let only=null;const walk=(n,vis,path,out,cap)=>{if(out.length>=cap)return;if(n===ground.i){out.push(path.slice());return}
+  adj[n].forEach(([m,k])=>{if(vis.has(m)||nodes[m].kind==='city'||nodes[m].kind==='roof')return;if(only&&!only.includes(edges[k].kind))return;vis.add(m);path.push(k);walk(m,vis,path,out,cap);path.pop();vis.delete(m)})};
+ walk(roofs[0].i,new Set([roofs[0].i]),[],found,40);
+ /* the core path: cores and street doors only; it must exist even in a building with no sections */
+ const coreOnly=[];only=['core','street'];walk(roofs[0].i,new Set([roofs[0].i]),[],coreOnly,1);only=null;
+ found.sort((a,b)=>a.length-b.length);const uniq=coreOnly.length?[coreOnly[0]]:[];const sig=p=>p.map(k=>edges[k].kind+edges[k].label).join('|');
  found.forEach(p=>{if(uniq.length<4&&!uniq.some(u=>sig(u)===sig(p)))uniq.push(p)});
  const crit=edges.map((e,k)=>k).filter(k=>{const sn=new Set([ground.i]),qq=[ground.i];while(qq.length){const n=qq.shift();adj[n].forEach(([m,kk])=>{if(kk!==k&&!sn.has(m)){sn.add(m);qq.push(m)}})}return !sn.has(roofs[0].i)});
- return{nodes,edges,lost,paths:uniq,total:found.length,crit,ground,roofs,city}
+ return{nodes,edges,lost,paths:uniq,total:found.length,crit,ground,roofs,city,core:coreOnly.length>0}
 }
-const GK={street:'#8d8577',core:'#cfc6b4',loop:'#a9aee0',walkway:'#a0774f',facade:'#e09a52',deck:'#9fd0e6'};
+const GK={sstair:'#d9b45c',street:'#8d8577',core:'#cfc6b4',loop:'#a9aee0',walkway:'#a0774f',facade:'#e09a52',deck:'#9fd0e6'};
+const ci0=e=>e.core||0;
 function nodePos(n){const pod=S.towers.podium;
  if(n.kind==='ground')return new THREE.Vector3(S.towers[0].x,.6,0);
  if(n.kind==='roof')return new THREE.Vector3(n.tw.x,n.top*H+3,0);
@@ -442,8 +464,21 @@ function drawGraph(){
  const lineM={};const LM=(c)=>lineM[c]||(lineM[c]=new THREE.LineBasicMaterial({color:c,depthTest:false,transparent:true,opacity:.9}));
  const hot=new THREE.MeshBasicMaterial({color:'#ffd27a',depthTest:false});
  G.nodes.forEach(n=>{const p=nodePos(n),m=add(new THREE.SphereGeometry(Math.max(2,S.N*H/(n.kind==='roof'||n.kind==='ground'?45:60)),14,10),new THREE.MeshBasicMaterial({color:n.col2||n.col||'#ccc',depthTest:false}),U('Walk graph node: '+n.name+(G.lost.includes(n)?' (NOT REACHABLE)':''),'plan',4,0,{isGraph:true,sec:n.sec?n.sec.id:0}),p.x,p.y,p.z);m.renderOrder=20});
+ /* ports: the exit nodes a section is handed by the plan; its inside (meandering stairs, catwalks) only has to reach them */
+ const PM=new THREE.MeshBasicMaterial({color:'#f4efe4',depthTest:false}),ps=Math.max(1.6,S.N*H/70),seenP=new Set();
+ const port=(x,y,z,txt,sec)=>{const key=x.toFixed(1)+'|'+y.toFixed(1)+'|'+z.toFixed(1);if(seenP.has(key))return;seenP.add(key);const m=add(new THREE.BoxGeometry(ps,ps*.5,ps),PM,U('Port (exit node): '+txt+'. The section only needs this point from the plan; its inside is free as long as it reaches it.','plan',4,0,{isGraph:true,sec}),x,y,z);m.renderOrder=22};
+ G.edges.forEach(e=>{const A=G.nodes[e.a],B=G.nodes[e.b];
+  if(e.kind==='core'){const c=S.cores[e.core];[A,B].forEach(n=>{if(n.kind==='roof')port(c.x,n.top*H,c.z,'Core '+(e.core+1)+' comes out on the roof',0);else if(n.s0!==undefined){const y=Math.max(n.s0,c.s0)*H;port(c.x,y+.2,c.z,'Core '+(e.core+1)+' lands on '+n.name,n.sec?n.sec.id:0)}})}
+  if(e.kind==='core'){const c=S.cores[e.core];[A,B].forEach(n=>{if(!n.sec||!n.sec.own||!(S.type!=='cluster'||!c.t))return;
+    const y0=Math.max(n.s0,c.s0)*H+.2,y1=Math.min(n.s1,c.s1)*H+.2;port(c.x,y1,c.z,'Core '+(ci0(e)+1)+' resumes above '+n.name+': the section’s own route must arrive here',n.sec.id);
+    const key='own'+n.i+'-'+e.core;if(seenP.has(key))return;seenP.add(key);const sp=SPOS[n.sec.id]||{x:c.x+6,z:c.z};const pts=[new THREE.Vector3(c.x,y0,c.z)];
+    const steps=Math.max(2,Math.round((y1-y0)/H));for(let i=0;i<=steps;i++){const t=i/steps,y=y0+(y1-y0)*t;pts.push(new THREE.Vector3(i%2?sp.x:(c.x+sp.x)/2,y,i%2?sp.z:c.z+(i%4?3:-3)))}pts.push(new THREE.Vector3(c.x,y1,c.z));
+    const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineDashedMaterial({color:'#d9b45c',dashSize:1.6,gapSize:1,depthTest:false}));l.computeLineDistances();
+    l.userData=U(n.name+': its own route (meandering stairs, catwalks) from the core’s exit node below to where the core resumes above. Only the two ends are fixed by the plan.','plan',4,0,{isGraph:true,sec:n.sec.id});l.renderOrder=19;root.add(l);made.push(l)})}
+  if(e.kind==='sstair'&&SPOS[e.sec]){const sp=SPOS[e.sec];port(sp.x,B.s0*H+.2,sp.z,'a section stair comes through here: '+A.name+' to '+B.name+'; both sections line up on this point',e.sec)}});
  G.edges.forEach((e,k)=>{const A=G.nodes[e.a],B=G.nodes[e.b];let pa=nodePos(A),pb=nodePos(B),pts;
   if(e.kind==='core'){const c=S.cores[e.core];pts=[pa,new THREE.Vector3(c.x,pa.y,c.z),new THREE.Vector3(c.x,pb.y,c.z),pb]}
+  else if(e.kind==='sstair'&&SPOS[e.sec]){const sp=SPOS[e.sec];pts=[pa,new THREE.Vector3(sp.x,pa.y,sp.z),new THREE.Vector3(sp.x,pb.y,sp.z),pb]}
   else if(e.kind==='facade'){const v=volAt(S.towers[0],A.s0)||{w:30};const x=S.towers[0].x-v.w/2-3;pts=[pa,new THREE.Vector3(x,pa.y,0),new THREE.Vector3(x,pb.y,0),pb]}
   else pts=[pa,pb];
   const ud=U('Walk graph edge: '+e.label+' ('+e.abil+')'+(G.crit.includes(k)?'. Critical: the only way between roof and ground here':''),'plan',4,0,{isGraph:true});
@@ -452,9 +487,9 @@ function drawGraph(){
  graphUI()}
 function graphUI(){
  const b=$('#pathbtns');b.innerHTML='';
- G.paths.forEach((p,i)=>{const x=document.createElement('button');x.className='btn'+(i===S.pathI?' on':'');x.textContent='Path '+(i+1)+' ('+(p.length)+' steps)';x.addEventListener('click',()=>{S.pathI=i;build()});b.append(x)});
+ G.paths.forEach((p,i)=>{const x=document.createElement('button');x.className='btn'+(i===S.pathI?' on':'');x.textContent=(i===0&&G.core?'Core path':'Path '+(i+1))+' ('+(p.length)+' steps)';x.addEventListener('click',()=>{S.pathI=i;build()});b.append(x)});
  const lostN=G.lost.length,secN=G.nodes.filter(n=>n.sec||n.kind==='floors').length;
- $('#graphcheck').textContent=(G.paths.length?G.total+(G.total>=40?'+':'')+' path'+(G.total===1?'':'s')+' from the roof to the ground. ':'No path from the roof to the ground. ')+(lostN?lostN+' place'+(lostN>1?'s':'')+' not reachable: '+G.lost.map(n=>n.name).join('; ')+'. ':'All '+secN+' sections and runs of real floors reachable. ')+(G.crit.length?G.crit.length+' critical link'+(G.crit.length>1?'s':'')+' (lose one and the roof is cut off): '+G.crit.map(k=>G.edges[k].label).filter((v,i,a)=>a.indexOf(v)===i).join(', ')+'.':'No critical links: there is always another way down.');
+ $('#graphcheck').textContent=(G.core?'The core path runs from the roof to the ground. ':'NO core path from the roof to the ground: the plan must fix this. ')+(G.paths.length?G.total+(G.total>=40?'+':'')+' path'+(G.total===1?'':'s')+' from the roof to the ground. ':'No path from the roof to the ground. ')+(lostN?lostN+' place'+(lostN>1?'s':'')+' not reachable: '+G.lost.map(n=>n.name).join('; ')+'. ':'All '+secN+' sections and runs of real floors reachable. ')+(G.crit.length?G.crit.length+' critical link'+(G.crit.length>1?'s':'')+' (lose one and the roof is cut off): '+G.crit.map(k=>G.edges[k].label).filter((v,i,a)=>a.indexOf(v)===i).join(', ')+'.':'No critical links: there is always another way down.');
  /* the diagram: nodes stacked by height, one column per tower */
  const ns=G.nodes.filter(n=>n.kind!=='city'),rowH=34,W0=250;const order=[...ns].sort((a,c)=>{const ya=a.kind==='roof'?a.top+1:a.kind==='ground'?-1:a.s0,yc=c.kind==='roof'?c.top+1:c.kind==='ground'?-1:c.s0;return yc-ya});
  const colOf=n=>n.kind==='liminal'?(S.towers.length>1?2:1):(n.col===1||(n.kind==='roof'&&n.tw===S.towers[1]))?1:0;const ncol=Math.max(...ns.map(colOf))+1;
@@ -465,6 +500,7 @@ function graphUI(){
  const cores=S.cores.length;
  G.edges.forEach((e,k)=>{const a=pos.get(e.a),c=pos.get(e.b);if(!a||!c)return;const on=path.has(k),col=on?'#ffd27a':GK[e.kind],w=on?4:1.6;
   let d;if(e.kind==='core'){const xo=a.x-18-(e.core||0)*16;d=`M${a.x} ${a.y+13} H${xo} V${c.y+13} H${c.x}`}
+  else if(e.kind==='sstair'){const xo=a.x+W0+8;d=`M${a.x+W0} ${a.y+13} H${xo} V${c.y+13} H${c.x+W0}`}
   else if(e.kind==='facade'){const xo=a.x+W0+16;d=`M${a.x+W0} ${a.y+13} H${xo} V${c.y+13} H${c.x+W0}`}
   else d=`M${a.x+(c.x>a.x?W0:0)} ${a.y+13} L${c.x+(c.x>a.x?0:W0)} ${c.y+13}`;
   svg+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" ${e.kind==='loop'?'stroke-dasharray="5 4"':''} ${G.crit.includes(k)&&!on?'stroke-dasharray="2 3"':''}><title>${e.label} (${e.abil})${G.crit.includes(k)?', critical':''}</title></path>`});
@@ -476,7 +512,7 @@ function graphUI(){
  $('#graphsvg').querySelectorAll('g[data-sec]').forEach(g=>g.addEventListener('click',()=>{S.sel=+g.dataset.sec;frame();build();secUI();$('.view').scrollIntoView({behavior:'smooth'})}))}
 
 function build(){
- TAGS=[];
+ TAGS=[];for(const k in SPOS)delete SPOS[k];
  for(const m of made){root.remove(m);if(m.geometry)m.geometry.dispose();if(m.material&&m.material.map)m.material.dispose()}
  made=[];for(const k in mats){if(/room|det|lim/.test(k)){mats[k].dispose();delete mats[k]}}
  clip.length=0;if(S.cut)clip.push(cutPlane);for(const k in mats)mats[k].needsUpdate=true;
