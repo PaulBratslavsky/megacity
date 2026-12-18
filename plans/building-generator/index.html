@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Megacity building generator</title>
+<meta name="claude:search" content="An interactive 3D explorer of a procedural brutalist building generator. Pick a building type (setback, spire, cluster, hive, mega) whose rules shape the tower, seed it, step through how it is made from mass to cores to sections to envelopes, interiors and detail, edit sections (open space, hub, real rooms, liminal) and their extrusions, switch hub looks such as open hub, windowed hub, cantilever and sea dock, and move through distance rings to see which renderer draws what. Dark concrete viewer with a side panel and a gallery of variations.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a1916;--bg2:#22201c;--ink:#ece6d8;--mute:#a9a191;--line:#3b3832;--rust:#d9592f;--pale:#e6d6a6}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(30px,4.4vw,48px);max-width:30ch}h2{font-size:clamp(26px,3vw,36px)}h3{font-size:20px}
+p{margin:0 0 .8em;max-width:72ch}
+header{padding:24px max(4vw,16px) 14px}
+header p{color:#cbc1ab;font-size:17px}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 390px;border-block:1px solid var(--line)}
+@media(max-width:980px){.app{grid-template-columns:minmax(0,1fr)}}
+.view{position:relative;height:min(80vh,840px);min-height:460px;background:#141310}
+#gl{position:absolute;inset:0;touch-action:none}
+#gl canvas{display:block}
+.ringbar{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.ringbar span{font-size:13px;color:var(--mute);margin-right:4px}
+button,select,input{font:inherit;color:var(--ink)}
+.ringbar button{background:#2a2823ee;border:1px solid var(--line);border-radius:4px;padding:8px 10px;min-height:40px;cursor:pointer;font-size:14px}
+.ringbar button[aria-pressed=true]{background:var(--ink);color:#191815;border-color:var(--ink)}
+.legend{position:absolute;left:12px;top:12px;background:#1a1916e6;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px;display:grid;gap:3px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+#tip{position:absolute;pointer-events:none;background:#0e0d0bf2;border:1px solid var(--line);border-radius:4px;padding:6px 9px;font-size:13px;max-width:300px;display:none;z-index:3}
+#tip b{display:block;font-size:14px}
+#tags{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}#tags svg{position:absolute;inset:0;width:100%;height:100%}
+#tags .tg{position:absolute;pointer-events:auto;cursor:pointer;background:#12110fe6;border:1px solid var(--line);border-left:5px solid;padding:2px 8px;font-size:13px;white-space:nowrap;border-radius:3px;transform:translateY(-50%)}
+#graphsvg{overflow-x:auto;margin-top:10px}#graphsvg svg{display:block}#graphsvg text{font:13px Barlow,Arial,sans-serif;fill:var(--ink)}
+#pathbtns .btn.on{background:#ffd27a;color:#1a1916;border-color:#ffd27a}#graphcheck{margin-top:8px}
+#tags .tg.sel{border-color:#f4efe4;color:#fff}
+#status{position:absolute;right:12px;top:12px;background:#1a1916e6;border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:13px;max-width:300px}
+#status b{font:700 18px "Barlow Condensed",sans-serif;display:block}
+@media(max-width:600px){#status{display:none}}
+aside{background:var(--bg2);padding:16px;display:grid;gap:18px;align-content:start;max-height:min(80vh,840px);overflow:auto}
+@media(max-width:980px){aside{max-height:none}}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+label.ck{display:flex;gap:8px;align-items:center;min-height:36px;cursor:pointer}
+input[type=number]{width:64px;background:#141310;border:1px solid var(--line);border-radius:4px;padding:7px;font-size:16px}
+input#seed{width:110px}
+select{background:#141310;border:1px solid var(--line);border-radius:4px;padding:7px;font-size:15px;max-width:100%}
+.btn{background:var(--ink);color:#191815;border:0;border-radius:4px;padding:9px 14px;font-weight:600;cursor:pointer;min-height:40px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+:focus-visible{outline:2px solid var(--pale);outline-offset:2px}
+.steps{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px;counter-reset:s}
+.steps li button{width:100%;text-align:left;background:transparent;border:0;border-left:3px solid var(--line);padding:6px 10px;cursor:pointer;color:var(--mute);font-size:15px;min-height:36px}
+.steps li button.on{color:var(--ink);border-left-color:var(--ink)}
+.steps li button.cur{border-left-color:var(--rust);color:var(--ink);font-weight:600}
+.sec{display:grid;grid-template-columns:14px minmax(0,1fr);gap:8px;padding:8px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.sec.sel{border-color:var(--ink);background:#2c2a25}
+.sec.bad{border-color:#b8452a}
+.sec .sw{width:14px;border-radius:3px}
+.sec .f{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sec .x{margin-left:auto;background:none;border:0;color:var(--mute);cursor:pointer;font-size:22px;min-width:40px;min-height:40px}
+.small{font-size:13px;color:var(--mute)}
+.band{padding:30px max(4vw,16px)}
+.alt{background:var(--bg2)}
+.grp{margin:8px 0 22px}
+.grp>p{color:var(--mute);font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;cursor:pointer;text-align:left;color:var(--ink)}
+.card:hover{border-color:var(--mute)}
+.card svg{display:block;width:100%;height:auto;background:#141310;border-radius:4px;margin-bottom:8px}
+.card b{display:block;font:700 18px "Barlow Condensed",sans-serif}
+.card span{font-size:13px;color:var(--mute)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:22px}
+.who{border-left:4px solid;padding-left:12px}
+#err{display:none;padding:16px;color:#f0c0a8}
+</style>
+</head>
+<body>
+<header>
+<h1>Building generator: types, sections and their looks</h1>
+<p>Pick a building type, seed it, and step through how it's made. A building is made of sections and real floors. Add or change sections, make them stick out of the building or open up, switch a hub's look, and move the camera through the distance rings to see what each renderer draws. This illustrates <b>Docs/BUILDING.md</b>: sizes are approximate, and it isn't the game's code.</p>
+</header>
+
+<div class="app">
+<div class="view">
+  <div id="gl" aria-label="3D view of the generated building. Drag to orbit, scroll or pinch to zoom."></div>
+  <div class="legend" id="legend"></div>
+  <div id="status"></div>
+  <div id="tip"></div>
+  <div id="tags"><svg id="tagl"></svg></div>
+  <div class="ringbar" id="rings"><span>Camera at</span></div>
+  <div id="err">The 3D view needs WebGL and the three.js library; it didn't load here.</div>
+</div>
+<aside>
+  <div>
+    <h3>Building</h3>
+    <div class="row">
+      <select id="btype" aria-label="Building type"></select>
+      <input id="seed" type="number" inputmode="numeric" aria-label="Seed">
+      <button class="btn" id="roll">New seed</button>
+    </div>
+    <label class="ck"><input type="checkbox" id="sea"> Stands at the Red Sea (adds a sea dock hub)</label>
+    <p class="small" id="tnote"></p>
+  </div>
+  <div>
+    <h3>How it's made</h3>
+    <ol class="steps" id="steps"></ol>
+    <p class="small">Steps 1–4 are the plan, decided before anything is drawn. Steps 5–7 draw it.</p>
+  </div>
+  <div>
+    <h3>View</h3>
+    <label class="ck"><input type="checkbox" id="who" checked> Colour by who draws it</label>
+    <label class="ck"><input type="checkbox" id="cut"> Cut away the half facing you</label>
+    <label class="ck"><input type="checkbox" id="limf" checked> Liminal section shows in the facade</label>
+    <label class="ck"><input type="checkbox" id="labels" checked> Name each section on the building</label>
+    <label class="ck"><input type="checkbox" id="fly" checked> Show fly-through paths in open sections</label>
+    <label class="ck"><input type="checkbox" id="graph" checked> Show the walk graph on the building</label>
+  </div>
+  <div>
+    <div class="row"><h3 style="margin:0">Sections</h3><button class="btn ghost" id="add" style="margin-left:auto">Add section</button></div>
+    <p class="small" style="margin-top:6px">Each is a run of storeys with its own geometry: a type, a variation, an extrusion, and it can stick out of the building. Storeys in no section are real floors. Storeys count from 0 at the ground.</p>
+    <div id="secs" style="display:grid;gap:6px"></div>
+  </div>
+  <div>
+    <h3>Cores</h3>
+    <div id="cores" style="display:grid;gap:6px"></div>
+    <p class="small" style="margin-top:6px">One or more, placed once and read by everyone. Each lands on every section it passes.</p>
+  </div>
+</aside>
+</div>
+
+<section class="band" id="graphband">
+<h2>The walk graph: every path from the roof to the ground</h2>
+<p>Decided in the plan, before anything is drawn. Each section and each run of real floors is a node; it is entered only at its ports (a core landing, a dock, a facade path's end, a loop portal), and inside it the room builder makes its own graph that joins all of its ports. Pick a path to light it up here and on the building.</p>
+<div class="row" id="pathbtns"></div>
+<div id="graphcheck" class="small"></div>
+<div id="graphsvg"></div>
+</section>
+
+<section class="band" id="vars">
+<h2>Variations</h2>
+<p>Tap a card to put it on the building. A hub look goes on the selected hub, or the first one. A section variation or extrusion goes on the selected section if it fits, otherwise on the first section of that type.</p>
+<div id="gallery"></div>
+</section>
+
+<section class="band alt">
+<h2>Who draws what</h2>
+<div class="cols">
+<div class="who" style="border-color:#9d978b"><h3>Building geometry</h3><p>One mesher, at every distance. The mass with every section's envelope in it: walls, windows, open spaces, hub fronts, extrusions, ledges, core shafts. Coarse far away. Closer in, the same bays become kit pieces (fins, slab edges, window bays). Nothing is cut out of it.</p></div>
+<div class="who" style="border-color:#c4562d"><h3>Room builder, on the fly</h3><p>One builder with many programs: hub halls within 120 m; real rooms and liminal floors within 40 m; core stairs, lifts and ladders. It builds only inside an envelope, from the same kit, and never draws an envelope face.</p></div>
+<div class="who" style="border-color:#e6d6a6"><h3>Detail</h3><p>Rails, debris and lamps, streamed in near you. They sit in the air and touch nothing structural.</p></div>
+</div>
+<p class="small">The plan (type rules, mass, docks, cores, sections) comes first, and all three renderers read it; nothing works out its own copy. Storeys that are not in a section are real floors: facade outside, real rooms inside. Open questions still with the user: hub lights at night, and whether a liminal section shows in the facade (the toggle above shows both).</p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const H=4,T=0.6;
+const SECT={open:{name:'Open space',col:'#7fb3c8'},hub:{name:'Hub',col:'#c99a52'},rooms:{name:'Rooms block',col:'#93a07f'},liminal:{name:'Liminal',col:'#8a8fb0'}};
+const STYLES={hub:[['open','Open hub (recessed)'],['deep','Deep recess'],['windowed','Windowed (glazed, protruding)'],['bays','Bays (flush)'],['cantilever','Cantilever'],['dock','Sea dock']],
+ open:[['megaframe','Megaframe (hollow)'],['grid','Column grid'],['plate','Open plates'],['double','Double height'],['mixed','Open area + rooms']],
+ rooms:[['offices','Offices'],['halls','Halls'],['warren','Warren'],['mezz','Mezzanines']],
+ liminal:[['stair','Stair loop'],['ladder','Ladder loop']]};
+const EXT=[['none','No extrusion'],['balconies','Balconies'],['pods','Pods'],['fins','Deep fins'],['box','Protruding box'],['ledges','Ledges']];
+const PRO=[['none','Inside the outline'],['left','Sticks out left'],['right','Sticks out right']];
+const CORE=[['stairs','Stair shaft'],['elevator','Elevator shaft'],['ladder','Ladders']];
+const BT={
+ setback:{name:'Setback',note:'Stepped tiers that pull back as it rises; its terraces carry open spaces. Leans to cantilevered and recessed hubs, egg-crate facades.',storeys:[40,56],w:[36,44],d:[26,30],bay:3,facade:'egg',
+  sec:{rooms:5,open:2,hub:2,liminal:1},hub:{cantilever:3,open:3,deep:2,bays:1,windowed:1},ext:{rooms:['balconies','ledges','none'],open:['none'],liminal:['none']},rs:['offices','halls'],os:['grid','plate','megaframe'],cores:[1,2],cf:['stairs','elevator']},
+ spire:{name:'Spire',note:'Slender and tall with a crown and mast; one lift core; glazed hubs; ribbed facades with deep fins.',storeys:[56,72],w:[24,28],d:[20,24],bay:2.5,facade:'ribbed',
+  sec:{rooms:5,open:1,hub:2,liminal:1},hub:{windowed:4,bays:2,cantilever:1},ext:{rooms:['fins','none'],open:['none'],liminal:['none']},rs:['offices','mezz'],os:['plate'],cores:[1,1],cf:['elevator']},
+ cluster:{name:'Cluster',note:'Two towers on a shared podium, joined by decks where they have open spaces. Punched facades, flush and open hubs.',storeys:[34,48],w:[22,28],d:[20,24],bay:3,facade:'punched',
+  sec:{rooms:5,open:3,hub:2,liminal:1},hub:{bays:2,open:2,windowed:1},ext:{rooms:['balconies','box','none'],open:['none'],liminal:['none']},rs:['offices','warren'],os:['grid','double','megaframe'],cores:[1,1],cf:['stairs']},
+ hive:{name:'Hive',note:'Dense housing: pods hang off almost every band, warrens inside, ladder cores. Gallery facades.',storeys:[30,44],w:[32,38],d:[26,30],bay:3,facade:'gallery',
+  sec:{rooms:6,open:1,hub:1,liminal:2},hub:{windowed:1,open:2,cantilever:1},ext:{rooms:['pods','pods','balconies'],open:['pods'],liminal:['pods']},rs:['warren'],os:['grid'],cores:[1,2],cf:['ladder','stairs']},
+ mega:{name:'Mega',note:'A huge plate with several cores, deep recessed hubs, double-height open spaces and halls. Blank, heavy facades with protruding boxes.',storeys:[44,60],w:[52,64],d:[36,44],bay:4,facade:'blank',
+  sec:{rooms:4,open:3,hub:3,liminal:1},hub:{deep:3,open:2,cantilever:1},ext:{rooms:['box','ledges','none'],open:['ledges','none'],liminal:['none']},rs:['halls','offices'],os:['double','grid','megaframe','megaframe'],cores:[2,3],cf:['stairs','elevator','ladder']}
+};
+const STEPS=['Type rules and mass','Docks and walkways','Cores','Sections','Envelopes: building geometry','Interiors on the fly','Detail'];
+const RINGS=[['3 km',900],['768 m',440],['140 m',255],['120 m',210],['100 m',175],['40 m',120],['Inside',80]];
+const WHO={plan:['The plan','decided before drawing'],city:['City layer','walkways and quays'],geometry:['Building geometry','drawn at every distance'],rooms:['Room builder','built on the fly'],detail:['Detail','streamed in near you']};
+const RINGNOTE=['at every distance','from 768 m in','within 140 m','within 120 m','within 100 m','within 40 m','inside'];
+const RINGADDS=['The mass with every big opening and extrusion','Facade rhythm: window bays','Kit pieces: fins, slab edges, window bays','Hub interiors','Open-space detail: rails, debris','Real rooms, liminal floors, core stairs','Everything'];
+
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const wpick=(r,o)=>{const e=Object.entries(o);let t=r()*e.reduce((a,[,w])=>a+w,0);for(const[k,w]of e){if((t-=w)<0)return k}return e[0][0]};
+
+let S;
+function generate(type,seed,sea){
+ const R=BT[type],r=rng(seed*7919+type.length),ri=(a,b)=>a+Math.floor(r()*(b-a+1)),pick=a=>a[Math.floor(r()*a.length)];
+ const N=ri(R.storeys[0],R.storeys[1]),W=2*Math.round(ri(R.w[0],R.w[1])/2),D=2*Math.round(ri(R.d[0],R.d[1])/2);
+ const pod=ri(3,5),crown=ri(2,4),towers=[];
+ if(type==='setback'){const t=ri(3,4),vols=[];let s=0;for(let i=0;i<t;i++){const e=i===t-1?N:Math.round(N*(i+1)/t*(.85+r()*.1));vols.push({s0:s,s1:e,w:W-i*7,d:D-i*4});s=e}towers.push({x:0,top:N,vols})}
+ else if(type==='cluster'){const N2=ri(Math.round(N*.6),N-6),x=W/2+6;towers.push({x:-x,top:N,vols:[{s0:pod,s1:N-crown,w:W,d:D},{s0:N-crown,s1:N,w:W-6,d:D-4}]});towers.push({x:x,top:N2,vols:[{s0:pod,s1:N2,w:W-2,d:D-2}]});towers.podium={s1:pod,w:2*x+W+8,d:D+10}}
+ else{towers.push({x:0,top:N,vols:[{s0:0,s1:pod,w:W+10,d:D+8},{s0:pod,s1:N-crown,w:W,d:D},{s0:N-crown,s1:N,w:W-8,d:D-6}],mast:type==='spire'})}
+ const secs=[];let id=1;const add=(t,s0,s1)=>{const st=t==='hub'?wpick(r,R.hub):pick(t==='rooms'?R.rs:t==='open'?R.os.concat(['mixed']):STYLES.liminal.map(x=>x[0]));const pro=t!=='hub'&&t!=='liminal'&&r()<(R.pro||.35)?pick(['left','right']):'none';secs.push({id:id++,type:t,s0,s1,style:st,ext:t==='hub'?'none':pick(R.ext[t]||['none']),pro,amt:2*ri(3,5)})};
+ let s=0;
+ if(sea){secs.push({id:id++,type:'hub',s0:0,s1:7,style:'dock',ext:'none',pro:'none',amt:0});s=7}else s=pod;
+ const top=N-crown-ri(4,Math.round(N*.3));let hubs=sea?1:0,lim=0,last='';
+ while(s<top-1){
+  let t;const w={...R.sec};if(last==='open')w.open=0;if(lim>=1)w.liminal=0;if(hubs>=2)w.hub=0;
+  if(!hubs&&s>=pod+2)t='hub';else t=wpick(r,w);
+  const len=t==='hub'?ri(4,7):t==='open'?ri(3,5):t==='liminal'?ri(2,3):ri(3,8);
+  const e=Math.min(top,s+len);if(e-s<2)break;
+  add(t,s,e);if(t==='hub')hubs++;if(t==='liminal')lim++;last=t;s=e+(r()<.5?ri(1,3):0);
+ }
+ if(!secs.some(x=>x.type==='open')){const c=secs.filter(x=>x.type==='rooms'&&x.s1-x.s0>=3).sort((a,b)=>Math.abs((a.s0+a.s1)/2-N*.45)-Math.abs((b.s0+b.s1)/2-N*.45))[0];if(c){c.type='open';c.style=pick(R.os);c.ext='none';c.pro='none'}}
+ /* outside facade paths between sections (stairs or ladders on the face); about half are dead ends (12-14) */
+ const paths=[],hs=secs.filter(x=>x.type==='hub'||x.type==='open').sort((a,b)=>a.s0-b.s0);
+ if(hs.length>=2&&r()<.85)paths.push({from:hs[0].id,to:hs[1].id,kind:pick(['stairs','ladder']),dead:r()<.45});
+ else if(hs.length){const a=hs[0],b=secs.find(x=>x.s0>a.s1+1&&x.type!=='liminal'&&x.id!==a.id);if(b&&r()<.75)paths.push({from:a.id,to:b.id,kind:'ladder',dead:r()<.4})}
+ const rs=pick(R.rs);const nc=ri(R.cores[0],R.cores[1]),cores=[];
+ for(let i=0;i<nc;i++){const tw=type==='cluster'?towers[i%2]:towers[0];const v=tw.vols[tw.vols.length-1];
+  const xs=[-.22,.24,0][i]*Math.min(v.w,W),zs=[-.2,-.14,.12][i]*Math.min(v.d,D);
+  cores.push({form:i?pick(R.cf):R.cf[0],s0:0,s1:i&&type!=='cluster'?ri(Math.floor(N*.5),N-2):tw.top,x:tw.x+xs,z:zs,t:type==='cluster'?i%2:0})}
+ /* stacked cores: one core serves the lower half, another the upper half, at a different spot; they meet on a
+    shared storey, so the chain still runs ground to roof through every section (the user, 12-17) */
+ if(type!=='cluster'&&N>=34&&r()<.75){const m=ri(Math.round(N*.4),Math.round(N*.6)),tw=towers[0],tv=tw.vols[tw.vols.length-1];
+  cores.length=Math.min(cores.length,type==='mega'?2:1);const c0=cores[0];c0.s1=m+1;
+  cores.splice(1,0,{form:pick(R.cf),s0:m,s1:tw.top,x:tw.x+.26*Math.min(tv.w,W),z:.16*Math.min(tv.d,D),t:0,stack:m});
+  if(cores[2]){cores[2].x=tw.x;cores[2].z=-.02*D;cores[2].s1=Math.min(cores[2].s1,m+1)}}
+ if(type==='cluster'&&cores.length<2)cores.push({form:'stairs',s0:0,s1:towers[1].top,x:towers[1].x,z:-D*.15,t:1});
+ const sel=(secs.find(x=>x.type==='hub')||secs[0]).id;
+ return{type,seed,sea,N,W,D,pod,towers,cores,secs,nextId:id,bay:R.bay,facade:R.facade,floors:rs,step:S?S.step:7,ring:S?S.ring:1,cut:S?S.cut:false,who:S?S.who:true,limf:S?S.limf:true,labels:S?S.labels!==false:true,fly:S?S.fly!==false:true,graph:S?S.graph!==false:true,pathI:0,paths,sel};
+}
+
+/* ---------- three.js scene ---------- */
+const box3=document.getElementById('gl');
+if(!window.THREE||!THREE.OrbitControls){$('#err').style.display='block'}
+else{
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.localClippingEnabled=true;
+box3.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color('#171613');scene.fog=new THREE.Fog('#171613',700,3200);
+const camera=new THREE.PerspectiveCamera(38,1,1,6000);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.495;
+scene.add(new THREE.HemisphereLight('#d8d1c2','#2a2620',.75));
+const sun=new THREE.DirectionalLight('#fff1dc',.85);sun.position.set(260,420,300);scene.add(sun);
+const fill=new THREE.DirectionalLight('#9fb0c0',.25);fill.position.set(-300,150,-200);scene.add(fill);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(4000,4000),new THREE.MeshStandardMaterial({color:'#24221e',roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.05;scene.add(ground);
+const root=new THREE.Group();scene.add(root);
+const cutPlane=new THREE.Plane(new THREE.Vector3(1,0,0),0);const clip=[];
+
+function ctex(draw,w=64,h=64){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;return t}
+const CON='#8f897e';
+const TEX={
+ egg:ctex((g,w,h)=>{g.fillStyle=CON;g.fillRect(0,0,w,h);g.fillStyle='#7a746a';g.fillRect(0,h-7,w,7);g.fillRect(0,0,5,h);g.fillStyle='#1f2224';g.fillRect(12,12,42,36)}),
+ ribbed:ctex((g,w,h)=>{g.fillStyle=CON;g.fillRect(0,0,w,h);g.fillStyle='#1f2224';g.fillRect(14,6,36,48);g.fillStyle='#766f65';g.fillRect(0,0,8,h)}),
+ punched:ctex((g,w,h)=>{g.fillStyle=CON;g.fillRect(0,0,w,h);g.fillStyle='#1f2224';g.fillRect(20,16,24,30);g.fillStyle='#7d776c';g.fillRect(18,46,28,4)}),
+ gallery:ctex((g,w,h)=>{g.fillStyle=CON;g.fillRect(0,0,w,h);g.fillStyle='#24272a';g.fillRect(6,10,24,42);g.fillRect(36,22,22,20);g.fillStyle='#6f695f';g.fillRect(0,h-9,w,9)}),
+ blank:ctex((g,w,h)=>{g.fillStyle='#857f74';g.fillRect(0,0,w,h);g.fillStyle='#776f66';g.fillRect(0,h-3,w,3);g.fillRect(w-2,0,2,h);if(Math.random()<1)g.fillStyle='#1f2224',g.fillRect(26,22,12,8)}),
+ bays:ctex((g,w,h)=>{g.fillStyle=CON;g.fillRect(0,0,w,h);g.fillStyle='#1d2022';g.fillRect(7,3,22,58);g.fillRect(35,3,22,58)}),
+ grid:ctex((g,w,h)=>{g.fillStyle='#191b1c';g.fillRect(0,0,w,h);g.strokeStyle='#7a766c';g.lineWidth=4;g.strokeRect(0,0,w,h);g.lineWidth=2;g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,h);g.moveTo(0,h*.68);g.lineTo(w,h*.68);g.stroke()}),
+ sealed:ctex((g,w,h)=>{g.fillStyle='#7c776d';g.fillRect(0,0,w,h);g.fillStyle='#6b665d';g.fillRect(0,h-3,w,3);g.fillRect(w-2,0,2,h)})
+};
+const mats={};
+function M(key,o){if(mats[key])return mats[key];const m=new THREE.MeshStandardMaterial(Object.assign({roughness:.95,metalness:0},o));m.clippingPlanes=o.noclip?null:clip;delete m.noclip;return mats[key]=m}
+function MB(key,col){if(mats[key])return mats[key];const m=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.82});m.clippingPlanes=clip;return mats[key]=m}
+function colors(){const w=S.who;return{rooms:w?'#c4562d':'#6e675c',detail:w?'#e6d6a6':'#a39c8d',lim:w?'#b4572f':'#6a6f76'}}
+function wallMat(kind,u,v){const t=TEX[kind].clone();t.needsUpdate=true;t.repeat.set(Math.max(1,u),Math.max(1,v));const m=new THREE.MeshStandardMaterial({map:t,roughness:.95});m.clippingPlanes=clip;return m}
+let made=[];
+function add(geo,mat,ud,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.userData=ud;root.add(m);made.push(m);return m}
+function bx(w,h,d,x,y,z,mat,ud){return add(new THREE.BoxGeometry(w,h,d),mat,ud,x,y+h/2,z)}
+function U(label,who,step,ring,extra){return Object.assign({label,who,step,ring},extra||{})}
+
+/* walls of a band: four faces with an optional gap [gx0,gx1] in the front face */
+function walls(cx,f,y0,n,kind,label,gap,sec){
+ const h=n*H,u=b=>b/S.bay,ud=U(label,'geometry',5,0,{sec}),far=M('far',{color:'#857f74'});
+ const face=(w,x,z,rot)=>{const near=wallMat(kind,u(w),n);const m=bx(rot?T:w,h,rot?w:T,x,y0,z,near,Object.assign({},ud,{near,far}));return m};
+ face(f.w,cx,-f.d/2+T/2,0);face(f.d,cx-f.w/2+T/2,0,1);face(f.d,cx+f.w/2-T/2,0,1);
+ if(!gap)face(f.w,cx,f.d/2-T/2,0);
+ else{const l=gap[0]-(-f.w/2),r=f.w/2-gap[1];if(l>.2)face(l,cx-f.w/2+l/2,f.d/2-T/2,0);if(r>.2)face(r,cx+f.w/2-r/2,f.d/2-T/2,0)}
+}
+function slab(cx,f,y,label,who,step,ring,sec,mat){return bx(f.w-.4,.4,f.d-.4,cx,y,0,mat||M('slab',{color:'#78736a'}),U(label,who,step,ring,{sec}))}
+function flight(x,y0,z0,z1,w,rise,mat,ud){const L=Math.abs(z1-z0),len=Math.hypot(L,rise);const m=add(new THREE.BoxGeometry(w,.25,len),mat,ud,x,y0+rise/2,(z0+z1)/2);m.rotation.x=(z1>z0?-1:1)*Math.atan2(rise,L);return m}
+
+function kitFacade(cx,f,y0,n,kind,sec,skipFront){
+ const g=M('kit',{color:'#948e82'}),h=n*H,b=S.bay,ud=l=>U('Kit piece: '+l,'geometry',5,2,{sec});
+ const faces=[[f.w,cx,f.d/2,0],[f.w,cx,-f.d/2,0],[f.d,cx-f.w/2,0,1],[f.d,cx+f.w/2,0,1]];
+ faces.forEach(([len,x,z,rot],i)=>{if(i===0&&skipFront)return;const out=i===0?1:i===1?-1:i===2?-1:1;
+  if(kind==='egg'||kind==='ribbed'){const step=kind==='ribbed'?b/2:b*2,dep=kind==='ribbed'?.9:.5;for(let p=-len/2+step;p<len/2-.5;p+=step){if(rot)bx(dep,h,.3,x+out*dep/2,y0,p,g,ud(kind==='ribbed'?'deep fin':'fin'));else bx(.3,h,dep,x+p,y0,z+out*dep/2,g,ud(kind==='ribbed'?'deep fin':'fin'))}}
+  const every=kind==='punched'?3:kind==='blank'?4:1;
+  for(let k=0;k<=n;k+=every){const yy=y0+k*H-.2;if(rot)bx(.5,.4,len+.6,x+out*.25,yy,0,g,ud('slab edge'));else bx(len+.6,.4,.5,x,yy,z+out*.25,g,ud('slab edge'))}
+ });
+}
+
+function extrude(cx,f,y0,n,ext,sec,r,skipFront){
+ if(ext==='none')return;const g=M('ext',{color:'#8a8478'}),det=M('det'+S.who,{color:colors().detail}),b=S.bay,h=n*H;
+ const ud=l=>U('Extrusion: '+l+' (part of the section envelope)','geometry',5,0,{sec});
+ if(ext==='balconies'){for(let k=0;k<n;k++)for(let p=-f.w/2+b;p<f.w/2-b/2;p+=b*2){[[f.d/2,1],[-f.d/2,-1]].forEach(([z,o])=>{if(o>0&&skipFront&&Math.abs(p)<skipFront)return;bx(b*1.4,.3,1.6,cx+p,y0+k*H,z+o*.8,g,ud('balcony'));bx(b*1.4,1,.08,cx+p,y0+k*H+.3,z+o*1.6,det,U('Rail','detail',7,2,{sec}))})}}
+ if(ext==='pods'){const nn=Math.round(n*f.w/9);for(let i=0;i<nn;i++){const k=Math.floor(r()*n),side=Math.floor(r()*4),pw=2.5+r()*2,ph=H*(r()<.3?2:1)-.4,pd=2+r()*2,p=(r()-.5)*(side<2?f.w:f.d)*.85;if(side===0&&skipFront&&Math.abs(p)<skipFront)continue;
+  if(side===0)bx(pw,ph,pd,cx+p,y0+k*H,f.d/2+pd/2,g,ud('pod'));else if(side===1)bx(pw,ph,pd,cx+p,y0+k*H,-f.d/2-pd/2,g,ud('pod'));else if(side===2)bx(pd,ph,pw,cx-f.w/2-pd/2,y0+k*H,p,g,ud('pod'));else bx(pd,ph,pw,cx+f.w/2+pd/2,y0+k*H,p,g,ud('pod'))}}
+ if(ext==='fins'){for(let p=-f.w/2;p<=f.w/2+.01;p+=b){[[f.d/2,1],[-f.d/2,-1]].forEach(([z,o])=>{if(o>0&&skipFront&&Math.abs(p)<skipFront)return;bx(.4,h,2,cx+p,y0,z+o,g,ud('deep fin'))})}}
+ if(ext==='box'){const w=Math.min(f.w*.4,16),out=4,x=skipFront?cx+f.w/2-w/2-1:cx;bx(w,h-.2,out,x,y0+.1,-f.d/2-out/2,wallMat(S.facade,w/b,n),ud('protruding box'));bx(w+.6,.6,out+.6,x,y0+h-.4,-f.d/2-out/2,g,ud('protruding box roof'))}
+ if(ext==='ledges'){for(let k=0;k<=n;k+=2){const y=y0+k*H-.3;bx(f.w+4,.35,2,cx,y,f.d/2+1,g,ud('ledge'));bx(f.w+4,.35,2,cx,y,-f.d/2-1,g,ud('ledge'));bx(2,.35,f.d,cx-f.w/2-1,y,0,g,ud('ledge'));bx(2,.35,f.d,cx+f.w/2+1,y,0,g,ud('ledge'))}}
+}
+
+function roomsInside(cx,f,y0,n,style,sec,r,lim){
+ const c=colors(),mat=M((lim?'lim':'room')+S.who,{color:lim?c.lim:c.rooms}),prog=lim?'liminal floor':(sec?'rooms in a section, ':'real floors, ')+style;
+ const ud=l=>U('Room builder: '+l+' ('+prog+')','rooms',6,5,{sec});const iw=f.w-1.6,id=f.d-1.6,wh=H-.45;
+ if(lim){for(let k=0;k<n;k++){const y=y0+k*H;if(k)bx(iw,.3,id,cx,y,0,mat,ud('floor'));bx(iw,wh,.2,cx,y+.3,2,mat,ud('corridor wall'));bx(iw,wh,.2,cx,y+.3,-2,mat,ud('corridor wall'));for(let p=-iw/2+4;p<iw/2;p+=4)bx(.2,wh,id/2-2,cx+p,y+.3,(id/4+1)*(k%2?1:-1),mat,ud('repeating room wall'))}return}
+ const lv=style==='halls'?3:1;
+ for(let k=0;k<n;k+=lv){const y=y0+k*H,hh=Math.min(lv,n-k)*H-.45;if(k)bx(iw,.3,id,cx,y,0,mat,ud('floor'));
+  if(style==='offices'){bx(iw-6,hh,.2,cx,y+.3,1.6,mat,ud('corridor wall'));bx(iw-6,hh,.2,cx,y+.3,-1.6,mat,ud('corridor wall'));for(let p=-iw/2+6;p<iw/2-3;p+=6){bx(.2,hh,id/2-2,cx+p,y+.3,id/4+.8,mat,ud('office wall'));bx(.2,hh,id/2-2,cx+p,y+.3,-id/4-.8,mat,ud('office wall'))}}
+  if(style==='halls'){for(let p=-iw/2+12;p<iw/2-4;p+=12)bx(.3,hh,id,cx+p,y+.3,0,mat,ud('hall wall'))}
+  if(style==='warren'){for(let p=-iw/2+3.5;p<iw/2-1;p+=3.5)for(let q=-id/2+3.5;q<id/2-1;q+=3.5){if(r()<.55)bx(.2,hh,3.3,cx+p,y+.3,q-1.75,mat,ud('warren wall'));if(r()<.45)bx(3.3,hh,.2,cx+p-1.75,y+.3,q,mat,ud('warren wall'))}}
+  if(style==='mezz'){bx(iw/2,.3,id,cx-iw/4,y+H/2,0,mat,ud('mezzanine'));for(let p=-iw/2+8;p<iw/2;p+=8)bx(.2,hh,id/3,cx+p,y+.3,id/3,mat,ud('room wall'))}
+ }
+}
+
+function hubBand(cx,f,y0,n,sec,r){
+ const st=sec.style,zf=f.d/2,hw=Math.min(f.w*.6,24),h=n*H,G=M('hubc',{color:'#857f74'}),c=colors(),RM=M('room'+S.who,{color:c.rooms}),DT=M('det'+S.who,{color:c.detail});
+ const geo=l=>U('Hub ('+lab(STYLES.hub,st)+'): '+l,'geometry',5,0,{sec}),rm=l=>U('Room builder: '+l+' (hub program)','rooms',6,3,{sec}),dt=l=>U(l,'detail',7,3,{sec});
+ let front=zf,back=zf-10;
+ if(st==='open'||st==='deep'||st==='dock'){const rr=st==='deep'?12:st==='dock'?9:8;back=zf-rr;front=zf;
+  bx(hw,h,T,cx,y0,zf-rr,wallMat(S.facade,hw/S.bay,n),geo('back wall of the recess'));
+  [-1,1].forEach(o=>bx(T,h,rr,cx+o*hw/2,y0,zf-rr/2,wallMat(S.facade,rr/S.bay,n),geo('side wall of the recess')));
+  bx(hw,.5,rr,cx,y0,zf-rr/2,G,geo('floor of the band'));bx(hw,.5,rr,cx,y0+h-.5,zf-rr/2,G,geo('ceiling of the band'));
+  if(st==='deep')bx(hw,.5,4,cx,y0,zf+2,G,geo('mouth deck'));
+ }else if(st==='windowed'||st==='cantilever'){const p=st==='cantilever'?7:5;front=zf+p;back=zf-8;
+  bx(hw,h,T,cx,y0,zf+p,wallMat(st==='windowed'?'grid':'bays',hw/(st==='windowed'?1.5:S.bay),n),geo(st==='windowed'?'glazed front (steel grid)':'front with tall bays'));
+  [-1,1].forEach(o=>bx(T,h,p,cx+o*hw/2,y0,zf+p/2,wallMat(st==='windowed'?'grid':S.facade,p/1.5,n),geo('side wall')));
+  bx(hw,.6,p,cx,y0+h-.6,zf+p/2,G,geo('roof'));bx(hw,1,.3,cx,y0+h,zf+p,G,geo('parapet'));bx(hw,.6,p,cx,y0,zf+p/2,G,geo('floor'));
+  if(st==='cantilever')for(let k=1;k<=3;k++)bx(hw-k*2,.45,3+k,cx,y0-k*H,zf+(3+k)/2,G,U('Hub (cantilever): stacked ledge','geometry',5,0,{sec}));
+ }else{bx(hw,h,T,cx,y0,zf-T/2,wallMat('bays',hw/S.bay,n),geo('flush front with tall bays'));front=zf}
+ if(st==='dock'){bx(f.w+.4,1.6,f.d+.4,cx,y0,0,M('tide',{color:'#3c3a35'}),geo('tide line'));
+  bx(.5,.5,.5,cx,y0+3.4,zf-8.4,M('lamp',{color:'#f3d9a0',emissive:'#f3c070',emissiveIntensity:1}),dt('Lamp left burning over the door'));
+  const L=new THREE.PointLight('#ffcf8a',1.4,26);L.position.set(cx,y0+3.2,zf-7.8);L.userData=dt('lamp light');root.add(L);made.push(L)}
+ else bx(hw*.6,.4,3,cx,y0-.4,front+1.5,G,geo('landing ledge'));
+ /* inside, by the room builder */
+ const d0=back+.8,d1=front-1;
+ for(let k=1;k<n;k++){const y=y0+k*H;bx(hw-1.2,.3,2.6,cx,y,d0+1.3,RM,rm('gallery'));[-1,1].forEach(o=>bx(2.4,.3,Math.max(1,d1-d0-2.6),cx+o*(hw/2-1.8),y,(d0+2.6+d1)/2,RM,rm('side gallery')));
+  bx(hw-1.2,1,.08,cx,y+.3,d0+2.6,DT,dt('Gallery rail'))}
+ for(let k=0;k<n;k++){const x=cx-hw/2+3.2,a=k%2?d1-1:d0+3,b=k%2?d0+3:d1-1;flight(x,y0+k*H,a,b,1.6,H,RM,rm('main stair flight'))}
+}
+
+function openBand(cx,f,y0,n,sec,r){
+ if(sec.style==='mixed'){const a={w:f.w/2,d:f.d},b={w:f.w/2,d:f.d};const s2=Object.assign({},sec,{style:'grid'});openBand(cx-f.w/4,a,y0,n,s2,r);walls(cx+f.w/4,b,y0,n,S.facade,'Open area + rooms: the rooms part\'s wall',null,sec.id);roomsInside(cx+f.w/4,b,y0,n,'offices',sec.id,r,false);return}
+ const st=sec.style,c=colors(),G=M('exposed',{color:'#b3ab9b'}),DT=M('det'+S.who,{color:c.detail}),h=n*H;
+ const name='Open space ('+lab(STYLES.open,st)+')',geo=l=>U(name+': '+l+'. No walls: you can see and fly through.','geometry',5,0,{sec:sec.id});
+ const beam=(y,dep)=>{bx(f.w,dep,1.4,cx,y,f.d/2-.7,G,geo('edge beam'));bx(f.w,dep,1.4,cx,y,-f.d/2+.7,G,geo('edge beam'));bx(1.4,dep,f.d-2.8,cx-f.w/2+.7,y,0,G,geo('edge beam'));bx(1.4,dep,f.d-2.8,cx+f.w/2-.7,y,0,G,geo('edge beam'))};
+ if(st==='megaframe'){
+  const cw=Math.min(4,f.w/6);[[-1,-1],[-1,1],[1,-1],[1,1]].forEach(([a,b])=>bx(cw,h,cw,cx+a*(f.w/2-cw/2),y0,b*(f.d/2-cw/2),G,geo('megacolumn')));
+  beam(y0,2.2);beam(y0+h-2.4,2.4);
+  [-1,1].forEach(side=>{const x=cx+side*(f.w/2-.7),L=Math.hypot(f.d-2*cw,h-4.6),ang=Math.atan2(h-4.6,f.d-2*cw);[1,-1].forEach(sg=>{const m=bx(.9,.9,L,x,y0+h/2-.45,0,G,geo('cross brace'));m.rotation.x=sg*ang})});
+ }else{
+  const every=st==='double'?2:1;
+  for(let k=every;k<n;k+=every)slab(cx,f,y0+k*H,'','geometry',5,0,sec.id,G).userData.label=name+': floor plate, open on every side';
+  const sp=st==='plate'?f.w/2:8,cs=st==='plate'?1.8:1.3;
+  for(let x=-f.w/2+cs/2;x<=f.w/2-cs/2+.01;x+=Math.max(sp,(f.w-cs)/Math.round((f.w-cs)/sp)))for(let z=-f.d/2+cs/2;z<=f.d/2-cs/2+.01;z+=Math.max(8,(f.d-cs)/Math.round((f.d-cs)/8))){const edge=Math.abs(x)>f.w/2-cs-.1||Math.abs(z)>f.d/2-cs-.1;if(st==='plate'&&!edge)continue;bx(cs,h,cs,cx+x,y0,z,G,geo('exposed column'))}
+  beam(y0+h-1.2,1.2);
+  for(let k=0;k<n;k+=every){const y=y0+(k?k*H:0)+.45;[f.d/2-1.6,-f.d/2+1.6].forEach(z=>bx(f.w-3.2,1,.08,cx,y,z,DT,U('Rail at the plate edge','detail',7,4,{sec:sec.id})));
+   for(let i=0;i<2;i++)bx(1+r()*1.5,.4+r()*.5,1+r()*1.5,cx+(r()-.5)*f.w*.6,y0+k*H+.4,(r()-.5)*f.d*.6,DT,U('Debris','detail',7,4,{sec:sec.id}))}
+ }
+ /* the fly-through: a path straight through the gap, front to back */
+ const yy=y0+h*.5,len=f.d+70;
+ const fly=bx(.5,.5,len,cx,yy-.25,0,M('fly',{color:'#9fd0e6',transparent:true,opacity:.85,noclip:true}),U(name+': fly-through. A real gap through the building, drawn as building geometry at every distance.','geometry',5,0,{sec:sec.id,isFly:true}));
+ [1,-1].forEach(dz=>{const cone=add(new THREE.ConeGeometry(1.6,4,12),fly.material,fly.userData,cx,yy,dz*(len/2+2));cone.rotation.x=dz*Math.PI/2});
+}
+
+function coreBuild(c,ci){
+ const dims={stairs:[6,6],elevator:[3.6,3.6],ladder:[2.4,2.4]}[c.form],[w,d]=dims,y0=c.s0*H,h=(c.s1-c.s0)*H,nm='Core '+(ci+1)+' ('+lab(CORE,c.form)+')';
+ bx(w,h,d,c.x,y0,c.z,M('plancore',{color:'#cbc1ab',transparent:true,opacity:.35,depthWrite:false}),U(nm+': placed by the plan','plan',3,0,{maxStep:4}));
+ const G=M('core',{color:'#5d5951'}),ud=U(nm+': shaft','geometry',5,0);
+ bx(w,h,T,c.x,y0,c.z-d/2+T/2,G,ud);bx(w,h,T,c.x,y0,c.z+d/2-T/2,G,ud);bx(T,h,d-2*T,c.x-w/2+T/2,y0,c.z,G,ud);bx(T,h,d-2*T,c.x+w/2-T/2,y0,c.z,G,ud);
+ const RM=M('room'+S.who,{color:colors().rooms}),rd=l=>U('Room builder: '+nm+' '+l,'rooms',6,5);
+ if(c.form==='stairs')for(let k=c.s0;k<c.s1;k++){flight(c.x-1.2,k*H,c.z-1.8,c.z+1.8,1.6,H/2,RM,rd('stair flight'));flight(c.x+1.2,k*H+H/2,c.z+1.8,c.z-1.8,1.6,H/2,RM,rd('stair flight'))}
+ if(c.form==='elevator'){bx(2.8,2.6,2.8,c.x,y0+h*.4,c.z,RM,rd('lift car'));bx(.1,h,.1,c.x,y0,c.z,RM,rd('cable'))}
+ if(c.form==='ladder'){bx(.1,h,.1,c.x-.4,y0,c.z,RM,rd('ladder rail'));bx(.1,h,.1,c.x+.4,y0,c.z,RM,rd('ladder rail'));for(let y=y0+.5;y<y0+h;y+=1)bx(.8,.06,.06,c.x,y,c.z,RM,rd('rung'))}
+}
+
+let TAGS=[];
+function tag(text,col,cx,y,f,sec){TAGS.push({text,col,sec,a:new THREE.Vector3(cx,y,0),c:[[1,1],[1,-1],[-1,1],[-1,-1]].map(([i,j])=>new THREE.Vector3(cx+i*f.w/2,y,j*f.d/2))})}
+const tagPool=[];const _v=new THREE.Vector3();
+function layoutTags(){const box=$('#tags'),svg=$('#tagl');if(!S||!S.labels||S.step<4||!TAGS.length){box.style.visibility='hidden';return}box.style.visibility='visible';
+ const W=box3.clientWidth,Hh=box3.clientHeight,P=v=>{_v.copy(v).project(camera);return[(_v.x+1)/2*W,(1-_v.y)/2*Hh,_v.z]};
+ let right=0;const pts=[];TAGS.forEach(t=>{const[x,y,z]=P(t.a);if(z>1)return;t.c.forEach(c=>{right=Math.max(right,P(c)[0])});pts.push({t,x,y})});
+ pts.sort((p,q)=>p.y-q.y);let prev=-1e9;pts.forEach(p=>{p.ly=Math.max(p.y,prev+27);prev=p.ly});
+ const over=pts.length?pts[pts.length-1].ly-(Hh-70):0;if(over>0){let nxt=1e9;for(let i=pts.length-1;i>=0;i--){pts[i].ly=Math.min(pts[i].ly-over,nxt-27);nxt=pts[i].ly}}
+ const colx=Math.max(20,Math.min(W-260,right+48));let lines='';
+ pts.forEach((p,i)=>{let el=tagPool[i];if(!el){el=document.createElement('div');el.className='tg';el.addEventListener('click',()=>{if(el._sec){S.sel=el._sec;frame();build();secUI()}});box.append(el);tagPool.push(el)}
+  el.style.display='';el.textContent=p.t.text;el.style.borderLeftColor=p.t.col;el.style.left=colx+'px';el.style.top=p.ly+'px';el._sec=p.t.sec;el.classList.toggle('sel',!!p.t.sec&&p.t.sec===S.sel);
+  lines+=`<polyline points="${p.x.toFixed(1)},${p.y.toFixed(1)} ${(colx-14).toFixed(1)},${p.ly.toFixed(1)} ${colx},${p.ly.toFixed(1)}" fill="none" stroke="${p.t.col}" stroke-width="1.3" opacity=".9"/><circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" fill="${p.t.col}"/>`});
+ for(let i=pts.length;i<tagPool.length;i++)tagPool[i].style.display='none';
+ svg.innerHTML=lines}
+function lab(list,k){const f=list.find(x=>x[0]===k);return f?f[1]:k}
+function volAt(tw,s){return tw.vols.find(v=>s>=v.s0&&s<v.s1)}
+
+/* ---------- the walk graph (the plan, step 6b) ---------- */
+let G=null;
+function graphOf(){
+ const bad=overlaps(),secAt=s=>S.secs.find(x=>!bad.has(x.id)&&s>=x.s0&&s<x.s1),pod=S.towers.podium;
+ const nodes=[],edges=[],nd=(o)=>{o.i=nodes.length;nodes.push(o);return o};
+ const ground=nd({kind:'ground',name:S.sea?'Ground and quay':'Ground (street)',col:'#8d8577'});
+ const cols=[];
+ const runsOf=(tw,col,s0,s1)=>{const out=[];let s=s0;while(s<s1){const sec=secAt(s);let e=s+1;while(e<s1&&secAt(e)===sec)e++;
+   const name=sec?(SECT[sec.type].name+(sec.type==='hub'?' ('+lab(STYLES.hub,sec.style).toLowerCase()+')':sec.type==='open'?' ('+lab(STYLES.open,sec.style).toLowerCase()+')':'')):'Real floors';
+   out.push(nd({kind:sec?sec.type:'floors',sec,s0:s,s1:e,tw,col,name:name+', storeys '+s+'–'+(e-1),col2:sec?SECT[sec.type].col:'#b07a72'}));s=e}return out};
+ if(pod)cols.push({key:'P',tw:{x:0},runs:runsOf({x:0},0,0,pod.s1),top:pod.s1});
+ S.towers.forEach((tw,ti)=>{const s0=pod?pod.s1:0;cols.push({key:ti,tw,runs:runsOf(tw,ti,s0,tw.top),top:tw.top})});
+ const roofs=S.towers.map((tw,ti)=>nd({kind:'roof',name:S.towers.length>1?'Roof, tower '+(ti+1):'Roof',col:'#d8d0bf',tw,top:tw.top,col2:'#d8d0bf'}));
+ const city=nd({kind:'city',name:'City walkways (out to other buildings)',col2:'#6b5642'});
+ const runAt=(ti,s)=>{for(const c of cols){if((c.key==='P'&&s<(pod?pod.s1:0))||c.key===ti){const r=c.runs.find(r=>s>=r.s0&&s<r.s1);if(r)return r}}return null};
+ const E=(a,b,kind,label,extra)=>{if(!a||!b||a===b)return;edges.push(Object.assign({a:a.i,b:b.i,kind,label},extra||{}))};
+ /* ground: every run that starts at storey 0 has street doors */
+ cols.forEach(c=>c.runs.filter(r=>r.s0===0).forEach(r=>E(ground,r,'street','Street doors',{abil:'walk'})));
+ /* cores: land on every run they pass, except a liminal section (entered by the loop instead) */
+ S.cores.forEach((c,ci)=>{let prev=null;const ti=S.type==='cluster'?c.t:0;
+  for(let s=c.s0;s<c.s1;s++){const r=runAt(ti,s);if(!r||r===prev||r.kind==='liminal')continue;if(prev)E(prev,r,'core','Core '+(ci+1)+' ('+lab(CORE,c.form).toLowerCase()+')',{core:ci,abil:c.form==='ladder'?'climb':c.form==='elevator'?'ride':'walk'});prev=r}
+  const tw=S.towers[ti];if(c.s1>=tw.top&&prev)E(prev,roofs[ti],'core','Core '+(ci+1)+' to the roof',{core:ci,abil:c.form==='ladder'?'climb':'walk'})});
+ /* liminal: the loop portal from the run below it */
+ S.secs.filter(x=>x.type==='liminal'&&!bad.has(x.id)).forEach(x=>{const me=nodes.find(n=>n.sec===x&&n.s0===x.s0),below=runAt(0,x.s0-1);E(below,me,'loop',(x.style==='ladder'?'Ladder':'Stair')+' loop portal',{abil:'walk',oneway:false})});
+ /* hubs: walkways out to the city */
+ S.secs.filter(x=>x.type==='hub'&&!bad.has(x.id)).forEach(x=>{const me=runAt(0,x.s0);E(me,x.style==='dock'?ground:city,x.style==='dock'?'street':'walkway',x.style==='dock'?'Quay':'Walkway',{abil:'walk'})});
+ /* outside facade paths */
+ (S.paths||[]).forEach(p=>{const a=S.secs.find(x=>x.id===p.from),b=S.secs.find(x=>x.id===p.to);if(!a||!b||p.dead)return;E(runAt(0,a.s0),runAt(0,b.s0),'facade','Outside '+(p.kind==='ladder'?'ladder':'stair')+' on the facade',{abil:p.kind==='ladder'?'climb':'walk'})});
+ /* cluster decks */
+ if(S.type==='cluster')S.secs.filter(x=>x.type==='open'&&!bad.has(x.id)&&x.s0<S.towers[1].top).forEach(x=>E(runAt(0,x.s0),runAt(1,x.s0),'deck','Deck between the towers',{abil:'walk'}));
+ /* reach and paths */
+ const adj=nodes.map(()=>[]);edges.forEach((e,k)=>{adj[e.a].push([e.b,k]);adj[e.b].push([e.a,k])});
+ const seen=new Set([ground.i]),q=[ground.i];while(q.length){const n=q.shift();adj[n].forEach(([m])=>{if(!seen.has(m)){seen.add(m);q.push(m)}})}
+ const lost=nodes.filter(n=>!seen.has(n.i)&&n.kind!=='city');
+ const found=[];const walk=(n,vis,path)=>{if(found.length>=40)return;if(n===ground.i){found.push(path.slice());return}
+  adj[n].forEach(([m,k])=>{if(vis.has(m)||nodes[m].kind==='city'||nodes[m].kind==='roof')return;vis.add(m);path.push(k);walk(m,vis,path);path.pop();vis.delete(m)})};
+ walk(roofs[0].i,new Set([roofs[0].i]),[]);
+ found.sort((a,b)=>a.length-b.length);const uniq=[];const sig=p=>p.map(k=>edges[k].kind+edges[k].label).join('|');
+ found.forEach(p=>{if(uniq.length<4&&!uniq.some(u=>sig(u)===sig(p)))uniq.push(p)});
+ const crit=edges.map((e,k)=>k).filter(k=>{const sn=new Set([ground.i]),qq=[ground.i];while(qq.length){const n=qq.shift();adj[n].forEach(([m,kk])=>{if(kk!==k&&!sn.has(m)){sn.add(m);qq.push(m)}})}return !sn.has(roofs[0].i)});
+ return{nodes,edges,lost,paths:uniq,total:found.length,crit,ground,roofs,city}
+}
+const GK={street:'#8d8577',core:'#cfc6b4',loop:'#a9aee0',walkway:'#a0774f',facade:'#e09a52',deck:'#9fd0e6'};
+function nodePos(n){const pod=S.towers.podium;
+ if(n.kind==='ground')return new THREE.Vector3(S.towers[0].x,.6,0);
+ if(n.kind==='roof')return new THREE.Vector3(n.tw.x,n.top*H+3,0);
+ if(n.kind==='city'){const h=S.secs.find(x=>x.type==='hub'&&x.style!=='dock');const v=volAt(S.towers[0],h?h.s0:0)||{d:30};return new THREE.Vector3(S.towers[0].x,(h?h.s0:0)*H,v.d/2+60)}
+ const x=n.tw.x!==undefined?n.tw.x:0;return new THREE.Vector3(x,(n.s0+n.s1)/2*H,0)}
+function drawGraph(){
+ G=graphOf();const path=new Set(G.paths[S.pathI]||[]);
+ const lineM={};const LM=(c)=>lineM[c]||(lineM[c]=new THREE.LineBasicMaterial({color:c,depthTest:false,transparent:true,opacity:.9}));
+ const hot=new THREE.MeshBasicMaterial({color:'#ffd27a',depthTest:false});
+ G.nodes.forEach(n=>{const p=nodePos(n),m=add(new THREE.SphereGeometry(Math.max(2,S.N*H/(n.kind==='roof'||n.kind==='ground'?45:60)),14,10),new THREE.MeshBasicMaterial({color:n.col2||n.col||'#ccc',depthTest:false}),U('Walk graph node: '+n.name+(G.lost.includes(n)?' (NOT REACHABLE)':''),'plan',4,0,{isGraph:true,sec:n.sec?n.sec.id:0}),p.x,p.y,p.z);m.renderOrder=20});
+ G.edges.forEach((e,k)=>{const A=G.nodes[e.a],B=G.nodes[e.b];let pa=nodePos(A),pb=nodePos(B),pts;
+  if(e.kind==='core'){const c=S.cores[e.core];pts=[pa,new THREE.Vector3(c.x,pa.y,c.z),new THREE.Vector3(c.x,pb.y,c.z),pb]}
+  else if(e.kind==='facade'){const v=volAt(S.towers[0],A.s0)||{w:30};const x=S.towers[0].x-v.w/2-3;pts=[pa,new THREE.Vector3(x,pa.y,0),new THREE.Vector3(x,pb.y,0),pb]}
+  else pts=[pa,pb];
+  const ud=U('Walk graph edge: '+e.label+' ('+e.abil+')'+(G.crit.includes(k)?'. Critical: the only way between roof and ground here':''),'plan',4,0,{isGraph:true});
+  const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),LM(GK[e.kind]||'#ccc'));l.userData=ud;l.renderOrder=19;root.add(l);made.push(l);
+  if(path.has(k)){const cv=new THREE.CurvePath();for(let i=1;i<pts.length;i++)cv.add(new THREE.LineCurve3(pts[i-1],pts[i]));const t=add(new THREE.TubeGeometry(cv,24*pts.length,Math.max(.7,S.N*H/220),6,false),hot,Object.assign({},ud,{label:'On the lit path: '+e.label}),0,0,0);t.renderOrder=21}});
+ graphUI()}
+function graphUI(){
+ const b=$('#pathbtns');b.innerHTML='';
+ G.paths.forEach((p,i)=>{const x=document.createElement('button');x.className='btn'+(i===S.pathI?' on':'');x.textContent='Path '+(i+1)+' ('+(p.length)+' steps)';x.addEventListener('click',()=>{S.pathI=i;build()});b.append(x)});
+ const lostN=G.lost.length,secN=G.nodes.filter(n=>n.sec||n.kind==='floors').length;
+ $('#graphcheck').textContent=(G.paths.length?G.total+(G.total>=40?'+':'')+' path'+(G.total===1?'':'s')+' from the roof to the ground. ':'No path from the roof to the ground. ')+(lostN?lostN+' place'+(lostN>1?'s':'')+' not reachable: '+G.lost.map(n=>n.name).join('; ')+'. ':'All '+secN+' sections and runs of real floors reachable. ')+(G.crit.length?G.crit.length+' critical link'+(G.crit.length>1?'s':'')+' (lose one and the roof is cut off): '+G.crit.map(k=>G.edges[k].label).filter((v,i,a)=>a.indexOf(v)===i).join(', ')+'.':'No critical links: there is always another way down.');
+ /* the diagram: nodes stacked by height, one column per tower */
+ const ns=G.nodes.filter(n=>n.kind!=='city'),rowH=34,W0=250;const order=[...ns].sort((a,c)=>{const ya=a.kind==='roof'?a.top+1:a.kind==='ground'?-1:a.s0,yc=c.kind==='roof'?c.top+1:c.kind==='ground'?-1:c.s0;return yc-ya});
+ const colOf=n=>n.kind==='liminal'?(S.towers.length>1?2:1):(n.col===1||(n.kind==='roof'&&n.tw===S.towers[1]))?1:0;const ncol=Math.max(...ns.map(colOf))+1;
+ const pos=new Map();order.forEach((n,i)=>pos.set(n.i,{x:150+colOf(n)*(W0+90),y:20+i*rowH}));
+ const cityP={x:150+ncol*(W0+90),y:20+order.findIndex(n=>n.kind==='hub')*rowH};pos.set(G.city.i,cityP);
+ const width=cityP.x+W0+20,height=20+order.length*rowH+10;const path=new Set(G.paths[S.pathI]||[]);
+ let svg=`<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Walk graph of the building, roof at the top">`;
+ const cores=S.cores.length;
+ G.edges.forEach((e,k)=>{const a=pos.get(e.a),c=pos.get(e.b);if(!a||!c)return;const on=path.has(k),col=on?'#ffd27a':GK[e.kind],w=on?4:1.6;
+  let d;if(e.kind==='core'){const xo=a.x-18-(e.core||0)*16;d=`M${a.x} ${a.y+13} H${xo} V${c.y+13} H${c.x}`}
+  else if(e.kind==='facade'){const xo=a.x+W0+16;d=`M${a.x+W0} ${a.y+13} H${xo} V${c.y+13} H${c.x+W0}`}
+  else d=`M${a.x+(c.x>a.x?W0:0)} ${a.y+13} L${c.x+(c.x>a.x?0:W0)} ${c.y+13}`;
+  svg+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" ${e.kind==='loop'?'stroke-dasharray="5 4"':''} ${G.crit.includes(k)&&!on?'stroke-dasharray="2 3"':''}><title>${e.label} (${e.abil})${G.crit.includes(k)?', critical':''}</title></path>`});
+ S.cores.forEach((c,ci)=>{svg+=`<text x="${150-18-ci*16-4}" y="${height-4}" text-anchor="middle" style="font-size:11px;fill:#a9a191">C${ci+1}</text>`});
+ G.nodes.forEach(n=>{const p=pos.get(n.i);if(!p)return;const lost=G.lost.includes(n),on=[...path].some(k=>G.edges[k].a===n.i||G.edges[k].b===n.i);
+  const fill=n.col2||n.col||'#ccc',txt=n.kind==='roof'||n.kind==='ground'||n.kind==='city'?n.name:n.name.replace(/, storeys/,' ·');
+  svg+=`<g${n.sec?` data-sec="${n.sec.id}" style="cursor:pointer"`:''}><rect x="${p.x}" y="${p.y}" width="${W0}" height="26" rx="3" fill="#12110f" stroke="${lost?'#e0533a':on?'#ffd27a':'#3b3832'}" stroke-width="${on?2:1}"/><rect x="${p.x}" y="${p.y}" width="6" height="26" fill="${fill}"/><text x="${p.x+13}" y="${p.y+17}">${txt.length>34?txt.slice(0,33)+'…':txt}${lost?' ✕':''}</text><title>${n.name}</title></g>`});
+ svg+=`</svg>`;$('#graphsvg').innerHTML=svg;
+ $('#graphsvg').querySelectorAll('g[data-sec]').forEach(g=>g.addEventListener('click',()=>{S.sel=+g.dataset.sec;frame();build();secUI();$('.view').scrollIntoView({behavior:'smooth'})}))}
+
+function build(){
+ TAGS=[];
+ for(const m of made){root.remove(m);if(m.geometry)m.geometry.dispose();if(m.material&&m.material.map)m.material.dispose()}
+ made=[];for(const k in mats){if(/room|det|lim/.test(k)){mats[k].dispose();delete mats[k]}}
+ clip.length=0;if(S.cut)clip.push(cutPlane);for(const k in mats)mats[k].needsUpdate=true;
+ const r=rng(S.seed+11),bad=overlaps();
+ scene.fog.near=700;ground.material.color.set(S.sea?'#1f2c33':'#24221e');ground.material.roughness=S.sea?.35:1;ground.position.y=S.sea?-.6:-.05;
+ const plan=M('plan',{color:'#b5ae9f',transparent:true,opacity:.5,depthWrite:false});
+ const pod=S.towers.podium;
+ if(pod){bx(pod.w,pod.s1*H,pod.d,0,0,0,plan,U('Podium volume (the plan)','plan',1,0,{maxStep:4}))}
+ S.towers.forEach((tw,ti)=>{tw.vols.forEach((v,i)=>bx(v.w,(v.s1-v.s0)*H,v.d,tw.x,v.s0*H,0,plan,U(BT[S.type].name+' mass: volume '+(i+1)+(ti?' of tower 2':''),'plan',1,0,{maxStep:4})));
+  if(tw.mast)bx(1.2,28,1.2,tw.x,tw.top*H,0,M('mast',{color:'#77726a'}),U('Spire mast','geometry',5,0))});
+ /* sections, per tower and volume */
+ const secAt=s=>S.secs.find(x=>!bad.has(x.id)&&s>=x.s0&&s<x.s1);
+ const towersAll=pod?[{x:0,top:pod.s1,vols:[{s0:0,s1:pod.s1,w:pod.w,d:pod.d}],podium:true},...S.towers]:S.towers;
+ towersAll.forEach((tw,ti)=>{
+  const isMain=pod?ti===1:ti===0;
+  let s=tw.vols[0].s0;const end=tw.top;
+  while(s<end){const v=volAt(tw,s);if(!v){s++;continue}const sec=secAt(s);let e=s+1;
+   while(e<Math.min(end,v.s1)&&secAt(e)===sec)e++;
+   const n=e-s,y0=s*H,id=sec?sec.id:0,col=sec?SECT[sec.type].col:'#b07a72';let cx=tw.x,f=v;
+   if(sec&&sec.pro&&sec.pro!=='none'&&!tw.podium){f={w:v.w+sec.amt,d:v.d};cx=tw.x+(sec.pro==='left'?-1:1)*sec.amt/2}
+   bx(f.w+1.2,n*H-.3,f.d+1.2,cx,y0+.15,0,MB('mk'+(sec?sec.type:'none'),col),U(sec?SECT[sec.type].name+' section, storeys '+sec.s0+'–'+(sec.s1-1)+(sec.pro&&sec.pro!=='none'?', sticks out '+sec.pro:''):'Real floors, storeys '+s+'–'+(e-1),'plan',4,0,{maxStep:4,sec:id}));
+   let type=sec?sec.type:'none';
+   const hubHere=type==='hub'&&(isMain||tw.podium)&&s===sec.s0;
+   if(type==='hub'&&!hubHere)type='rooms_hubrest';
+   const liminalFacade=type==='liminal'&&S.limf;
+   if(type==='open'){openBand(cx,f,y0,n,sec,r);slab(cx,f,y0,'Open space: bottom slab (envelope)','geometry',5,0,id)}
+   else{
+    const kind=liminalFacade?'sealed':S.facade,hw=hubHere?Math.min(f.w*.6,24):0;
+    walls(cx,f,y0,n,kind,type==='none'?'Real floors: facade':type==='liminal'?(S.limf?'Liminal section: sealed facade':'Facade (the liminal floor lives past the loop)'):(type==='hub'?'Hub band: outer wall':'Real rooms: facade'),hubHere?[-hw/2,hw/2]:null,id);
+    if(!liminalFacade)kitFacade(cx,f,y0,n,kind,id,hubHere);
+    slab(cx,f,y0,'Band bottom slab (envelope)','geometry',5,0,id);
+    if(hubHere)hubBand(cx,f,y0,n,sec,r);
+    if(type==='rooms')roomsInside(cx,f,y0,n,sec.style,id,r,false);
+    if(type==='none')roomsInside(cx,f,y0,n,S.floors||'offices',0,r,false);
+    if(type==='rooms_hubrest')roomsInside(cx,f,y0,n,'offices',id,r,false);
+    if(type==='liminal'&&S.limf)roomsInside(cx,f,y0,n,'',id,r,true);
+   }
+   if(isMain||tw.podium){const lx=cx+f.w/2+3,ly=y0+n*H/2;
+    if(sec&&s===sec.s0){const nm=sec.type==='open'?'Open space: fly-through ('+lab(STYLES.open,sec.style).toLowerCase()+')':sec.type==='hub'?'Hub: '+lab(STYLES.hub,sec.style).toLowerCase():sec.type==='rooms'?'Rooms block: '+lab(STYLES.rooms,sec.style).toLowerCase():'Liminal';tag(nm,SECT[sec.type].col,cx,ly,f,id)}
+    else if(!sec&&n>=2)tag('Real floors',"#b07a72",cx,ly,f,0)}
+   if(sec&&sec.ext&&sec.ext!=='none')extrude(cx,f,y0,n,sec.ext,id,r,hubHere?Math.min(f.w*.6,24)/2+1:0);
+   s=e}
+  slab(tw.x,volAt(tw,tw.top-1),tw.top*H-.4,'Roof slab (envelope)','geometry',5,0,0);
+ });
+ /* cluster decks between towers at open spaces */
+ if(S.type==='cluster'){const[a,b]=S.towers;S.secs.filter(x=>x.type==='open'&&x.s0<b.top).forEach(x=>{const gap=b.x-a.x-(a.vols[0].w+b.vols[0].w)/2;bx(gap+2,.6,6,(a.x+a.vols[0].w/2+b.x-b.vols[0].w/2)/2,x.s0*H,0,M('deck',{color:'#837d72'}),U('Deck joining the towers at an open space','geometry',5,0,{sec:x.id}))})}
+ /* walkways and docks (city layer) */
+ const main=S.towers[0],WK=M('walk',{color:'#6b5642',noclip:true});
+ S.secs.filter(x=>x.type==='hub'&&!bad.has(x.id)).forEach(x=>{const v=x.s0<(pod?pod.s1:0)?{w:pod.w,d:pod.d}:volAt(main,x.s0);if(!v)return;const cx=x.s0<(pod?pod.s1:0)?0:main.x;
+  const out=x.style==='windowed'?5:x.style==='cantilever'?7:0,z0=v.d/2+out+3;
+  if(x.style==='dock'){bx(Math.min(v.w*.6,24)+6,1,12,cx,-.9,v.d/2+6,WK,U('Quay (city layer): the sea dock\'s way in','city',2,0))}
+  else{bx(4.5,.6,170,cx,x.s0*H-.6,z0+85,WK,U('Walkway (city layer) landing on the hub','city',2,0));for(let z=z0+40;z<z0+170;z+=45)bx(1.6,x.s0*H-.6,1.6,cx,0,z,WK,U('Walkway pier','city',2,0))}
+  bx(3,.3,3,cx,x.s0*H+.1,(x.style==='dock'?v.d/2+3:z0),M('dockmk',{color:'#c99a52',noclip:true}),U('Dock: where a walkway meets the building (plan)','plan',2,0,{maxStep:4}))});
+ /* cores */
+ S.cores.forEach(coreBuild);
+ S.cores.forEach(u=>{if(u.stack===undefined)return;const lo=S.cores.find(c=>c!==u&&c.s0<=u.s0&&c.s1>u.s0);if(!lo)return;const y=u.s0*H+.45,dx=u.x-lo.x,dz=u.z-lo.z,L=Math.hypot(dx,dz);
+  const m=bx(2.2,.25,L,(u.x+lo.x)/2,y,(u.z+lo.z)/2,M('xfer',{color:'#e8b070'}),U('Transfer storey '+u.s0+': the lower core ends and the upper core starts here; walk across to keep going up','rooms',6,5));m.rotation.y=Math.atan2(dx,dz);
+  bx(Math.max(Math.abs(dx),6)+8,.3,Math.max(Math.abs(dz),6)+8,(u.x+lo.x)/2,u.s0*H-.3,(u.z+lo.z)/2,M('xferplan',{color:'#e8b070',transparent:true,opacity:.35,depthWrite:false}),U('Transfer storey (the plan): both cores land here','plan',3,0,{maxStep:4}))});
+ /* liminal loop */
+ const lim=S.secs.find(x=>x.type==='liminal'&&!bad.has(x.id)),c0=S.cores[0];
+ if(lim&&c0){const v=volAt(main,lim.s0)||main.vols[0];let target;
+  if(S.limf)target=new THREE.Vector3(main.x,(lim.s0+.5)*H,0);
+  else{const gx=main.x+v.w/2+34,f={w:v.w*.7,d:v.d*.7},n=lim.s1-lim.s0;
+   const gh=add(new THREE.BoxGeometry(f.w,n*H,f.d),M('ghost',{color:'#8a8fb0',transparent:true,opacity:.12,depthWrite:false,noclip:true}),U('Liminal floor: exists only past the loop, not in the facade','rooms',6,5,{sec:lim.id}),gx,lim.s0*H+n*H/2,0);
+   const el=new THREE.LineSegments(new THREE.EdgesGeometry(gh.geometry),new THREE.LineBasicMaterial({color:'#b9bdd6'}));gh.add(el);
+   roomsInside(gx,f,lim.s0*H,n,'',lim.id,r,true);target=new THREE.Vector3(gx,(lim.s0+.5)*H,0)}
+  const from=new THREE.Vector3(c0.x,Math.max(0,lim.s0-1.5)*H,c0.z),mid=from.clone().lerp(target,.5);mid.y+=10;mid.z+=S.limf?16:0;
+  const curve=new THREE.QuadraticBezierCurve3(from,mid,target);
+  add(new THREE.TubeGeometry(curve,40,.45,8,false),M('loop',{color:'#cfd6da',transparent:true,opacity:.8,noclip:true}),U((lim.style==='ladder'?'Ladder':'Stair')+' loop portal: keep climbing and you are on the liminal floor','rooms',6,5,{sec:lim.id}),0,0,0)}
+ /* outside facade paths (zigzag stairs or a ladder up the left face) */
+ (S.paths||[]).forEach(pth=>{const a=S.secs.find(x=>x.id===pth.from),b=S.secs.find(x=>x.id===pth.to);if(!a||!b||bad.has(a.id)||bad.has(b.id))return;
+  const y0=a.s0*H,y1=b.s0*H,top=pth.dead?y0+(y1-y0)*.62:y1,FM=M('fpath'+(pth.dead?'d':''),{color:pth.dead?'#6d675d':'#b9895a'});
+  const ud=U('Outside '+(pth.kind==='ladder'?'ladder':'stair')+' on the facade'+(pth.dead?': a dead end (it stops at a ledge)':': joins the two sections outside'),'geometry',5,0);
+  for(let y=y0;y<top-.1;y+=H){const v=volAt(main,Math.floor(y/H))||main.vols[0],x=main.x-v.w/2-2.2;
+   if(pth.kind==='ladder'){bx(.12,Math.min(H,top-y),.12,x,y,-1.5,FM,ud);bx(.12,Math.min(H,top-y),.12,x,y,-.7,FM,ud)}
+   else{const m=flight(x,y,(Math.floor(y/H)%2?3:-3),(Math.floor(y/H)%2?-3:3),1.6,Math.min(H,top-y),FM,ud);bx(2.4,.3,2.4,x,y+Math.min(H,top-y)-.3,(Math.floor(y/H)%2?-3:3),FM,ud)}}
+  if(pth.dead)bx(3,.4,3,main.x-(volAt(main,Math.floor(top/H))||main.vols[0]).w/2-2.2,top,0,FM,ud)});
+ /* outline of the selected section */
+ const sel=S.secs.find(x=>x.id===S.sel);
+ if(sel){S.towers.forEach((tw,ti)=>{if(ti&&sel.s0>=tw.top)return;const v=volAt(tw,sel.s0)||(pod&&sel.s0<pod.s1?{w:pod.w,d:pod.d}:null);if(!v)return;let cx=pod&&sel.s0<pod.s1?0:tw.x;let vw=v.w;if(sel.pro&&sel.pro!=='none'&&!(pod&&sel.s0<pod.s1)){vw+=sel.amt;cx+=(sel.pro==='left'?-1:1)*sel.amt/2}const top=Math.min(sel.s1,tw.top),h=(top-sel.s0)*H;if(h<=0)return;
+  const l=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(vw+3,h,v.d+3)),new THREE.LineBasicMaterial({color:'#f4efe4'}));l.position.set(cx,sel.s0*H+h/2,0);l.userData={};root.add(l);made.push(l)})}
+ drawGraph();applyVis();status();
+}
+
+function applyVis(){
+ const st=S.step,rg=S.ring;
+ for(const o of made){const u=o.userData;if(u.step===undefined)continue;
+  let v=st>=u.step&&(u.maxStep===undefined||st<=u.maxStep);
+  if(v&&st>=5&&u.ring!==undefined)v=rg>=u.ring;
+  if(u.isLabel&&!S.labels)v=false;if(u.isGraph&&(!S.graph||st<4))v=false;if(u.isFly&&!S.fly)v=false;
+  o.visible=v;if(u.near)o.material=rg>=1?u.near:u.far}
+}
+
+/* camera */
+let camDist=500,goal=500;
+function frame(){const x=S.secs.find(y=>y.id===S.sel);const ctr=new THREE.Vector3(0,x?Math.max(20,(x.s0+x.s1)/2*H):S.N*H*.45,0);const d=ctr.clone().sub(controls.target);controls.target.copy(ctr);camera.position.add(d)}
+function setRing(i,move){S.ring=i;if(move!==false){goal=RINGS[i][1]*Math.max(1,S.N*H/200);if(i>=5&&!S.cut){S.cut=true;$('#cut').checked=true;build();return}}applyVis();status();ringUI()}
+function resize(){const w=box3.clientWidth,h=box3.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(box3);
+const tmp=new THREE.Vector3();
+function loop(){requestAnimationFrame(loop);
+ tmp.copy(camera.position).sub(controls.target);const d=tmp.length();
+ if(Math.abs(d-goal)>.5){tmp.setLength(d+(goal-d)*.12);camera.position.copy(controls.target).add(tmp)}
+ controls.update();
+ const n=new THREE.Vector3(controls.target.x-camera.position.x,0,controls.target.z-camera.position.z).normalize();cutPlane.normal.copy(n);cutPlane.constant=-n.dot(new THREE.Vector3(controls.target.x,0,controls.target.z));
+ renderer.render(scene,camera);layoutTags()}
+controls.addEventListener('start',()=>{goal=-1});
+const _upd=controls.update.bind(controls);controls.update=function(){const r=_upd();if(goal<0)goal=camera.position.distanceTo(controls.target);return r};
+
+/* hover */
+const ray=new THREE.Raycaster(),mp=new THREE.Vector2(),tip=$('#tip');
+box3.addEventListener('pointermove',e=>{const b=box3.getBoundingClientRect();mp.x=(e.clientX-b.left)/b.width*2-1;mp.y=-(e.clientY-b.top)/b.height*2+1;ray.setFromCamera(mp,camera);
+ const hits=ray.intersectObjects(made.filter(o=>o.visible&&o.isMesh),false).filter(h=>!S.cut||cutPlane.distanceToPoint(h.point)>=-.01);
+ if(!hits.length){tip.style.display='none';return}const u=hits[0].object.userData,w=WHO[u.who]||['',''];
+ tip.innerHTML='';const bb=document.createElement('b');bb.textContent=u.label;tip.append(bb,document.createTextNode(w[0]+', '+(u.who==='geometry'||u.who==='rooms'||u.who==='detail'?RINGNOTE[u.ring]:w[1])));
+ tip.style.display='block';tip.style.left=Math.min(b.width-310,e.clientX-b.left+14)+'px';tip.style.top=(e.clientY-b.top+14)+'px'});
+box3.addEventListener('pointerleave',()=>tip.style.display='none');
+box3.addEventListener('click',e=>{ray.setFromCamera(mp,camera);const h=ray.intersectObjects(made.filter(o=>o.visible&&o.isMesh),false).filter(h=>!S.cut||cutPlane.distanceToPoint(h.point)>=-.01);if(h.length&&h[0].object.userData.sec){S.sel=h[0].object.userData.sec;frame();build();secUI()}});
+
+/* ---------- UI ---------- */
+function overlaps(){const bad=new Set();const a=[...S.secs].sort((x,y)=>x.s0-y.s0);for(let i=0;i<a.length;i++){if(a[i].s1<=a[i].s0||a[i].s0<0||a[i].s1>S.N)bad.add(a[i].id);for(let j=0;j<i;j++)if(a[j].s1>a[i].s0&&!bad.has(a[j].id))bad.add(a[i].id)}return bad}
+function opt(list,v){return list.map(([k,n])=>`<option value="${k}"${k===v?' selected':''}>${n}</option>`).join('')}
+function secUI(){const bad=overlaps();const el=$('#secs');el.innerHTML='';
+ [...S.secs].sort((a,b)=>b.s0-a.s0).forEach(x=>{const d=document.createElement('div');d.className='sec'+(x.id===S.sel?' sel':'')+(bad.has(x.id)?' bad':'');
+  d.innerHTML=`<div class="sw" style="background:${SECT[x.type].col}"></div><div style="display:grid;gap:6px"><div class="f"><select data-k="type" aria-label="Section type">${opt(Object.entries(SECT).map(([k,v])=>[k,v.name]),x.type)}</select><span class="small">storeys</span><input type="number" data-k="s0" value="${x.s0}" min="0" max="${S.N}" aria-label="First storey"><span class="small">to</span><input type="number" data-k="s1" value="${x.s1-1}" min="0" max="${S.N-1}" aria-label="Last storey"><button class="x" aria-label="Remove section">×</button></div><div class="f"><select data-k="style" aria-label="Variation">${opt(STYLES[x.type],x.style)}</select>${x.type==='hub'?'':`<select data-k="ext" aria-label="Extrusion">${opt(EXT,x.ext)}</select>`}${x.type==='hub'||x.type==='liminal'?'':`<select data-k="pro" aria-label="Sticks out">${opt(PRO,x.pro||'none')}</select>`}</div>${bad.has(x.id)?'<span class="small" style="color:#f0b49a">Overlaps another section or runs off the building: not drawn.</span>':''}</div>`;
+  d.addEventListener('click',e=>{if(e.target.closest('select,input,button'))return;S.sel=x.id;frame();build();secUI()});
+  d.querySelectorAll('[data-k]').forEach(i=>i.addEventListener('change',()=>{const k=i.dataset.k;
+   if(k==='type'){x.type=i.value;x.style=STYLES[x.type][0][0];x.ext='none';if(x.type==='hub'||x.type==='liminal')x.pro='none'}else if(k==='pro'){x.pro=i.value;x.amt=x.amt||8}else if(k==='s0')x.s0=Math.max(0,+i.value|0);else if(k==='s1')x.s1=(+i.value|0)+1;else x[k]=i.value;
+   S.sel=x.id;build();secUI();save()}));
+  d.querySelector('.x').addEventListener('click',()=>{S.secs=S.secs.filter(y=>y!==x);build();secUI();save()});
+  el.append(d)})}
+function coreUI(){const el=$('#cores');el.innerHTML='';S.cores.forEach((c,i)=>{const d=document.createElement('div');d.className='row';d.innerHTML=`<span>Core ${i+1}</span><select aria-label="Core ${i+1} form">${opt(CORE,c.form)}</select><span class="small">storeys ${c.s0}–${c.s1-1}${c.stack!==undefined?' (stacked: meets the core below on storey '+c.stack+')':''}</span>`;d.querySelector('select').addEventListener('change',e=>{c.form=e.target.value;build();save()});el.append(d)})}
+function stepsUI(){$('#steps').innerHTML=STEPS.map((t,i)=>`<li><button data-i="${i+1}" class="${i+1<S.step?'on':i+1===S.step?'cur':''}">${i+1}. ${t}</button></li>`).join('');
+ $('#steps').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{S.step=+b.dataset.i;stepsUI();applyVis();status();save()}))}
+function ringUI(){$('#rings').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',i===S.ring))}
+function legend(){const c=colors();$('#legend').innerHTML=[['#9d978b','Building geometry'],[c.rooms,'Room builder'],[c.detail,'Detail'],['#6b5642','City layer']].map(([k,n])=>`<div><i style="background:${k}"></i>${n}</div>`).join('')+(S.step<=4?Object.values(SECT).map(v=>`<div><i style="background:${v.col}"></i>${v.name}</div>`).join('')+'<div><i style="background:#b07a72"></i>Real floors</div>':'')}
+function status(){const R=BT[S.type];$('#status').innerHTML='';const b=document.createElement('b');b.textContent=R.name+' · seed '+S.seed;const p=document.createElement('div');
+ p.textContent=S.step<=4?('Planning: '+STEPS[S.step-1]+'. Nothing is drawn yet.'):('Camera at '+RINGS[S.ring][0]+'. Adds: '+RINGADDS[S.ring]+'.');
+ const q=document.createElement('div');q.className='small';q.textContent=S.N+' storeys · '+S.secs.length+' sections · '+S.cores.length+' core'+(S.cores.length>1?'s':'');$('#status').append(b,p,q);legend()}
+function freeRun(len){const used=new Array(S.N).fill(0);S.secs.forEach(x=>{for(let s=x.s0;s<x.s1;s++)used[s]=1});for(let s=0;s<S.N;s++){let e=s;while(e<S.N&&!used[e]&&e-s<len)e++;if(e-s>=2)return[s,e]}return null}
+function addSection(type,style,ext){const run=freeRun(type==='hub'?5:4);if(!run)return null;const x={id:S.nextId++,type,s0:run[0],s1:run[1],style:style||STYLES[type][0][0],ext:ext||'none',pro:'none',amt:8};S.secs.push(x);S.sel=x.id;return x}
+
+function load(type,seed,sea){S=generate(type,seed,sea);$('#btype').value=type;$('#seed').value=seed;$('#sea').checked=sea;$('#tnote').textContent=BT[type].note;
+ $('#who').checked=S.who;$('#cut').checked=S.cut;$('#limf').checked=S.limf;goal=RINGS[S.ring][1]*Math.max(1,S.N*H/200);frame();build();secUI();coreUI();stepsUI();ringUI();save()}
+
+$('#btype').innerHTML=Object.entries(BT).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('');
+RINGS.forEach(([n],i)=>{const b=document.createElement('button');b.textContent=n;b.addEventListener('click',()=>setRing(i));$('#rings').append(b)});
+$('#btype').addEventListener('change',e=>load(e.target.value,S.seed,S.sea));
+$('#seed').addEventListener('change',e=>load(S.type,Math.abs(+e.target.value|0)||1,S.sea));
+$('#roll').addEventListener('click',()=>load(S.type,1+Math.floor(Math.random()*99999),S.sea));
+$('#sea').addEventListener('change',e=>load(S.type,S.seed,e.target.checked));
+$('#who').addEventListener('change',e=>{S.who=e.target.checked;build();save()});
+$('#cut').addEventListener('change',e=>{S.cut=e.target.checked;build();save()});
+$('#limf').addEventListener('change',e=>{S.limf=e.target.checked;build();save()});
+$('#labels').addEventListener('change',e=>{S.labels=e.target.checked});
+$('#fly').addEventListener('change',e=>{S.fly=e.target.checked;applyVis()});
+$('#graph').addEventListener('change',e=>{S.graph=e.target.checked;applyVis()});
+$('#add').addEventListener('click',()=>{if(addSection('rooms','offices','none')){build();secUI();save()}});
+
+/* gallery */
+const SK=k=>{const t=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`,L=(x1,y1,x2,y2,c,w)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w||1.5}"/>`;
+ let s=t(40,10,40,78,'#4a463e');const win=(y0,y1)=>{let o='';for(let y=y0;y<y1;y+=6)for(let x=44;x<78;x+=6)o+=t(x,y,3,3,'#26241f');return o};
+ const R='#c4562d',P='#e6d6a6',G='#8c8577',B='#6b5642';
+ const A={
+  setback:t(30,60,60,28,'#4a463e')+t(38,34,44,26,'#4a463e')+t(46,10,28,24,'#4a463e'),
+  spire:t(50,14,20,74,'#4a463e')+L(60,2,60,14,G,2)+t(46,74,28,14,'#4a463e'),
+  cluster:t(14,70,92,18,'#4a463e')+t(22,14,28,56,'#4a463e')+t(70,30,26,40,'#4a463e')+L(50,44,70,44,G,3),
+  hive:s+[[34,20],[80,26],[34,42],[80,50],[34,64],[80,70],[54,30],[60,56]].map(([x,y])=>t(x,y,7,6,'#6a6458')).join(''),
+  mega:t(14,22,92,66,'#4a463e')+t(30,40,20,14,'#141310')+[30,60,84].map(x=>L(x,22,x,88,'#2c2a25',3)).join(''),
+  open:s+t(48,40,24,20,'#0e0d0b')+L(48,47,72,47,R)+L(48,54,72,54,R)+L(80,60,118,60,B,3),
+  deep:s+t(46,34,28,28,'#0e0d0b')+t(42,62,36,3,G)+L(80,62,118,62,B,3),
+  windowed:s+t(54,36,38,24,'#1b1d1e')+[60,66,72,78,84].map(x=>L(x,36,x,60,'#77736a',1)).join('')+L(54,48,92,48,'#77736a',1)+L(92,60,118,60,B,3),
+  bays:s+[48,56,64].map(x=>t(x,38,5,22,'#1d2022')).join('')+L(80,60,118,60,B,3),
+  cantilever:s+t(56,28,40,18,'#5a554b')+L(56,50,92,50,G,2)+L(56,54,88,54,G,2)+L(56,58,84,58,G,2)+L(96,46,118,46,B,3),
+  dock:t(0,76,120,14,'#22313a')+s.replace('height="78"','height="68"')+t(46,52,28,24,'#0e0d0b')+t(40,74,44,3,G)+`<circle cx="60" cy="56" r="1.8" fill="${P}"/>`,
+  none:s+win(14,86),
+  balconies:s+[20,32,44,56,68].map(y=>t(34,y,6,2,G)+t(80,y,6,2,G)).join(''),
+  pods:s+[[32,22],[80,30],[32,50],[80,58],[32,70]].map(([x,y])=>t(x,y,8,7,'#6a6458')).join(''),
+  fins:s+[44,52,60,68,76].map(x=>L(x,10,x,88,G,2)).join(''),
+  box:s+t(62,30,26,30,'#5a554b')+win(32,58).slice(0,0),
+  mixed:s+t(40,36,20,22,'#0e0d0b')+L(46,36,46,58,G,2)+L(54,36,54,58,G,2)+t(60,36,20,22,'#141310')+L(68,36,68,58,R,1.5)+L(60,47,80,47,R,1.5),
+  p_none:s+t(40,40,40,22,'#5a554b'),p_left:s+t(16,40,50,22,'#5a554b'),p_right:s+t(54,40,50,22,'#5a554b')+t(62,45,34,12,'#7a3a22'),
+  ledges:s+[24,40,56,72].map(y=>L(32,y,88,y,G,2.5)).join(''),
+  megaframe:s+t(40,32,40,30,'#0e0d0b')+t(40,32,5,30,'#b3ab9b')+t(75,32,5,30,'#b3ab9b')+t(40,32,40,4,'#b3ab9b')+t(40,58,40,4,'#b3ab9b')+L(45,36,75,58,'#b3ab9b',2)+L(45,58,75,36,'#b3ab9b',2)+L(20,47,100,47,'#9fd0e6',1.5),
+  grid:s+t(40,36,40,22,'#0e0d0b')+[46,56,66,74].map(x=>L(x,36,x,58,G,2)).join('')+L(40,47,80,47,G,2),
+  plate:s+t(40,36,40,22,'#0e0d0b')+[42,78].map(x=>L(x,36,x,58,G,2)).join('')+L(40,47,80,47,G,2),
+  double:s+t(40,32,40,30,'#0e0d0b')+[46,60,74].map(x=>L(x,32,x,62,G,2)).join(''),
+  offices:s+t(40,34,40,24,'#141310')+[48,56,64,72].map(x=>L(x,34,x,58,R,1.5)).join('')+L(40,46,80,46,R,1.5),
+  halls:s+t(40,30,40,30,'#141310')+L(60,30,60,60,R,1.5),
+  warren:s+t(40,34,40,24,'#141310')+[44,49,54,59,64,69,74].map((x,i)=>L(x,34+(i%2)*6,x,52+(i%3)*2,R,1.2)).join('')+[40,46,52].map(y=>L(42,y,78,y,R,1.2)).join(''),
+  mezz:s+t(40,34,40,24,'#141310')+L(40,46,60,46,R,2),
+  stair:s+t(52,14,12,74,'#2c2a25')+[0,1,2,3,4,5].map(i=>L(53,80-i*10,63,74-i*10,R,1.5)).join('')+`<path d="M64 30 C 100 20, 100 60, 80 66" fill="none" stroke="#cfd6da" stroke-width="2" stroke-dasharray="3 3"/>`+t(84,60,30,12,'#3b3d4a'),
+  ladder:s+L(55,14,55,88,R,1.5)+L(61,14,61,88,R,1.5)+[20,30,40,50,60,70,80].map(y=>L(55,y,61,y,R,1)).join('')+`<path d="M62 30 C 100 20, 100 60, 80 66" fill="none" stroke="#cfd6da" stroke-width="2" stroke-dasharray="3 3"/>`+t(84,60,30,12,'#3b3d4a'),
+  c_stairs:s+t(52,10,14,78,'#2c2a25')+[0,1,2,3,4,5,6].map(i=>L(53,84-i*11,65,78-i*11,R,1.5)).join(''),
+  c_elevator:s+t(54,10,12,78,'#2c2a25')+L(60,10,60,40,R,1)+t(55,40,10,10,R),
+  c_ladder:s+L(56,10,56,88,R,1.5)+L(62,10,62,88,R,1.5)+[16,26,36,46,56,66,76,86].map(y=>L(56,y,62,y,R,1)).join('')};
+ return `<svg viewBox="0 0 120 90" aria-hidden="true">${A[k]||s}</svg>`};
+const GAL=[
+ ['Building types','Each type is a set of rules that shapes the whole building: massing, section mix, hub looks, extrusions, cores and facade.',Object.entries(BT).map(([k,v])=>({k,n:v.name,d:v.note.split('.')[0]+'.',go:()=>load(k,S.seed,S.sea)}))],
+ ['Hub looks','One hub mechanic, many looks. The look is the hub\'s envelope, drawn at every distance; its inside is the room builder\'s.',STYLES.hub.map(([k,n])=>({k,n,d:{open:'A tall cavity open to the air, galleries inside.',deep:'A 12 m cut with a deck at its mouth.',windowed:'Stands out of the facade behind a steel-grid glazed front.',bays:'Flush with the facade, tall window bays.',cantilever:'A block out over stacked ledges.',dock:'At the sea: a quay, a tide line, a lamp left burning.'}[k],go:()=>applyStyle('hub',k)}))],
+ ['Section extrusions','Any section can carry extruding structure. It is part of the section\'s envelope: building geometry from far, kit pieces near.',EXT.map(([k,n])=>({k,n,d:{none:'A plain facade band.',balconies:'Balcony slabs every other bay, rails near.',pods:'Boxes hung off the facade (hive pods).',fins:'Deep vertical fins on the bay lines.',box:'A protruding block on the back face.',ledges:'Ledges ringing every second storey.'}[k],go:()=>applyExt(k)}))],
+ ['Sticking out of the building','A section has its own geometry, and it can stick out past the building\'s outline. It is drawn with the building at every distance, and can hold real rooms inside.',PRO.map(([k,n])=>({k:'p_'+k,n,d:{none:'The section stays inside the outline.',left:'The section pushes out past the left side.',right:'Pushes out past the right side, rooms inside.'}[k],go:()=>applyPro(k)}))],
+ ['Open space','No walls: exposed columns, beams and plates, and a real gap you can see and fly through from any distance. All building geometry; the pale line on the building marks the fly-through.',STYLES.open.map(([k,n])=>({k,n,d:{megaframe:'Four megacolumns, deep beams and cross braces; hollow, the widest fly-through.',grid:'Exposed columns on an 8 m grid, plates each storey.',plate:'Only perimeter columns: wide open plates.',double:'Plates every second storey.',mixed:'Half open area, half rooms behind a wall.'}[k],go:()=>applyStyle('open',k)}))],
+ ['Real rooms programs','Facade from far; one room builder makes the rooms near you.',STYLES.rooms.map(([k,n])=>({k,n,d:{offices:'A corridor with offices both sides.',halls:'Three-storey halls.',warren:'Small rooms, dense and uneven.',mezz:'Half floors over double-height rooms.'}[k],go:()=>applyStyle('rooms',k)}))],
+ ['Liminal entries','A section of liminal floors, reached through a core: keep climbing and you are there.',STYLES.liminal.map(([k,n])=>({k,n,d:{stair:'The stair loops through a portal.',ladder:'The ladder loops through a portal.'}[k],go:()=>applyStyle('liminal',k)}))],
+ ['Core forms','Placed once by the plan. Shaft is building geometry; stairs, lift or ladder are built near you. A core need not run the full height: cores can be stacked, meeting on a transfer storey, so you can still walk from the roof to the ground through every section.',CORE.map(([k,n])=>({k:'c_'+k,n,d:{stairs:'Flights and landings in a 6 m shaft.',elevator:'A lift car in a 3.6 m shaft.',ladder:'Ladders in a narrow shaft.'}[k],go:()=>{S.cores[0].form=k;build();coreUI();save();focus()}}))]];
+function focus(){document.querySelector('.view').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})}
+function applyStyle(type,k){let x=S.secs.find(y=>y.id===S.sel&&y.type===type)||S.secs.find(y=>y.type===type);
+ if(k==='dock'&&!S.sea){load(S.type,S.seed,true);focus();return}
+ if(!x)x=addSection(type,k);else{x.style=k;S.sel=x.id}if(x){if(S.step<5)S.step=7;stepsUI();frame();build();secUI();save()}focus()}
+function applyPro(k){let x=S.secs.find(y=>y.id===S.sel&&y.type!=='hub'&&y.type!=='liminal')||S.secs.find(y=>y.type==='rooms'||y.type==='open');if(!x)x=addSection('rooms','offices');if(x){x.pro=k;x.amt=x.amt||8;S.sel=x.id;frame();build();secUI();save()}focus()}
+function applyExt(k){let x=S.secs.find(y=>y.id===S.sel&&y.type!=='hub')||S.secs.find(y=>y.type==='rooms');if(!x)x=addSection('rooms','offices');if(x){x.ext=k;S.sel=x.id;frame();build();secUI();save()}focus()}
+$('#gallery').innerHTML=GAL.map(([t,p],gi)=>`<div class="grp"><h3>${t}</h3><p>${p}</p><div class="cards" data-g="${gi}"></div></div>`).join('');
+GAL.forEach(([,,items],gi)=>{const el=document.querySelector(`.cards[data-g="${gi}"]`);items.forEach(it=>{const b=document.createElement('button');b.className='card';b.innerHTML=SK(it.k)+`<b>${it.n}</b><span>${it.d}</span>`;b.addEventListener('click',it.go);el.append(b)})});
+
+/* keep state across page reloads */
+function save(){}
+const hot=window.claude&&window.claude.hot;
+function start(d){const st=d&&d.S;if(st&&st.type&&BT[st.type]){S=st;$('#btype').value=S.type;$('#seed').value=S.seed;$('#sea').checked=S.sea;$('#tnote').textContent=BT[S.type].note;$('#who').checked=S.who;$('#cut').checked=S.cut;$('#limf').checked=S.limf;goal=RINGS[S.ring][1]*Math.max(1,S.N*H/200);frame();build();secUI();coreUI();stepsUI();ringUI()}else load('setback',1337,false);
+ camera.position.set(goal*.62,S.N*H*.55+goal*.25,goal*.75);resize();loop()}
+if(hot){hot.snapshot(()=>({S:JSON.parse(JSON.stringify(S))}));hot.ready?hot.ready(start):start(hot.data||{})}else start({});
+}
+}
+</script>
+</body></html>
